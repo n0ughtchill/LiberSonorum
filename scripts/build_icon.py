@@ -19,7 +19,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 try:
     import cairosvg
@@ -35,6 +35,16 @@ ICON_DIR = ASSETS / "icons"
 SIZES = (16, 32, 48, 64, 128, 256, 512, 1024)
 SMALL_SIZES = frozenset({16, 32})
 ICO_SIZES = (16, 32, 48, 64, 128, 256)
+
+# The green phosphor CRT palette, matching liber_sonorum/theme.py.
+INK = (4, 9, 4)          # #040904
+PHOSPHOR = (57, 255, 106)  # #39FF6A
+BAYER4 = (
+    (0, 8, 2, 10),
+    (12, 4, 14, 6),
+    (3, 11, 1, 9),
+    (15, 7, 13, 5),
+)
 
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -58,11 +68,11 @@ ET.register_namespace("xlink", XLINK_NS)
 
 
 def simplified_svg(original: bytes) -> bytes:
-    """Return a small-size variant: vellum field, bold frame, and bold blackletter L.
+    """Return a small-size variant: black field, bold green frame and blackletter L.
 
-    The full icon's hairline vine scrollwork, grain, and hatching turn to mud at
-    16 and 32 px. Reuse the original <defs> (including the vector #letterL) but
-    replace the busy body with clean, high-contrast forms and a heavier outline.
+    The full icon's hairline vine scrollwork and hatching turn to mud at 16 and
+    32 px. Reuse the original <defs> (including the vector #letterL) and replace
+    the busy body with clean, high-contrast 1-bit forms and a heavier outline.
     """
     root = ET.fromstring(original)
     defs = root.find(f"{{{SVG_NS}}}defs")
@@ -82,22 +92,20 @@ def simplified_svg(original: bytes) -> bytes:
             {key.replace("_", "-"): value for key, value in attrs.items()},
         )
 
-    rect(x="0", y="0", width="1024", height="1024", fill="#F0DFBC")
-    rect(x="26", y="26", width="972", height="972", rx="28",
-         fill="none", stroke="#1F3B73", stroke_width="52")
-    rect(x="64", y="64", width="896", height="896", rx="14",
-         fill="none", stroke="url(#goldTrim)", stroke_width="18")
-    rect(x="86", y="86", width="852", height="852", rx="8",
-         fill="none", stroke="#A83226", stroke_width="8")
+    rect(x="0", y="0", width="1024", height="1024", fill="#040904")
+    rect(x="40", y="40", width="944", height="944",
+         fill="none", stroke="#39FF6A", stroke_width="72")
+    rect(x="110", y="110", width="804", height="804",
+         fill="none", stroke="#39FF6A", stroke_width="40")
 
     ET.SubElement(simple, f"{{{SVG_NS}}}use", {
         f"{{{XLINK_NS}}}href": "#letterL",
-        "fill": "url(#gold)",
-        "stroke": "#22150C",
-        "stroke-width": "12",
+        "fill": "#39FF6A",
+        "stroke": "#39FF6A",
+        "stroke-width": "18",
         "stroke-linejoin": "round",
         "stroke-linecap": "round",
-        "transform": "translate(512,512) scale(1.1) translate(-512,-512)",
+        "transform": "translate(512,512) scale(1.22) translate(-512,-512)",
     })
     return ET.tostring(simple, encoding="utf-8", xml_declaration=True)
 
@@ -128,6 +136,27 @@ def render_png(svg_bytes: bytes, size: int) -> Image.Image:
     png = cairosvg.svg2png(bytestring=svg_bytes, output_width=size, output_height=size)
     with Image.open(io.BytesIO(png)) as image:
         return image.convert("RGBA")
+
+
+def dither_to_1bit(image: Image.Image) -> Image.Image:
+    """Ordered 4x4 Bayer dither to exactly two colours: phosphor green on black."""
+    ground = Image.new("RGBA", image.size, INK + (255,))
+    ground.alpha_composite(image.convert("RGBA"))
+
+    # The green channel carries phosphor intensity over the black ground.
+    def scale(g: int) -> int:
+        return max(0, min(255, round((g - INK[1]) * 255 / (PHOSPHOR[1] - INK[1]))))
+
+    intensity = ground.getchannel("G").point(scale)
+    threshold = Image.new("L", (4, 4))
+    threshold.putdata([round((v + 0.5) * 255 / 16) for row in BAYER4 for v in row])
+    resample = getattr(Image, "Resampling", Image).NEAREST
+    threshold = threshold.resize(image.size, resample)
+
+    mask = ImageChops.subtract(intensity, threshold).point(lambda v: 255 if v else 0)
+    out = Image.new("RGB", image.size, INK)
+    out.paste(PHOSPHOR, mask=mask)
+    return out
 
 
 def encode_png(image: Image.Image) -> bytes:
@@ -192,7 +221,7 @@ def main() -> int:
 
     for size in SIZES:
         is_small = size in SMALL_SIZES
-        image = render_png(simplified if is_small else original, size)
+        image = dither_to_1bit(render_png(simplified if is_small else original, size))
         path = ICON_DIR / f"icon-{size}.png"
         image.save(path, format="PNG", optimize=True)
         images[size] = image

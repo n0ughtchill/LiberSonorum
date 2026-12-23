@@ -15,12 +15,13 @@ Licensed under **CC BY-NC-SA 4.0** — free for non-commercial use, with attribu
 - **Automatic analysis** in a background thread: BPM, beat/bar grid, key + Camelot code, bar count, duration, waveform peaks, and confidence scores
 - **Waveform + beat/bar grid**: thin beat lines, numbered bar lines, time ruler, playhead, zoom/pan, loop region selection
 - **Playback audition**: play/pause, seek, bar-based loop buttons, volume, keyboard transport
-- **Library management**: hierarchical folder tree mirroring the on-disk subfolder structure (with subtree counts), folder indexing + filesystem watching, search, BPM range / key / tag filters, sortable table, inline tags and notes, manual BPM/key/beats-per-bar/bar-offset overrides with instant grid recomputation
+- **Library management**: hierarchical folder tree mirroring the on-disk subfolder structure (with subtree counts), search + folder/tag sidebar filters, folder indexing + filesystem watching, sortable table with resizable and reorderable columns, inline tags and notes, manual BPM/key/beats-per-bar/bar-offset overrides with instant grid recomputation
 - **DAW drag-out**: drag one or more rows out of the table into music software (Ableton, Logic, Reaper, Bitwig, etc.) as file URLs; original files are never moved
 - **Automatic filename tags**: expands common abbreviations on import — e.g. `BD` → Bass Drum, `HH` → High Hat, `OH` → Open High Hat, `CH` → Closed High Hat, `SD` → Snare, `CP` → Clap, plus 80+ drum/category aliases; user edits are never overwritten
-- **Export**: CSV metadata export and "Copy selected as `BPM_Key_Filename.ext`" for DAW workflows
+- **Export** (File menu): CSV metadata export and "Copy Selected As…" (`BPM_Key_Filename.ext`) for DAW workflows
 - **Drag and drop** audio files or folders onto the window to add them
 - **Offline & local**: SQLite catalog in the platform data directory; source audio is never modified
+- **Old-school CRT look**: phosphor green on near-black with a monospace UI
 
 ## Setup
 
@@ -46,12 +47,12 @@ No system `ffmpeg` is needed: `imageio-ffmpeg` provides a bundled binary for MP3
 
 ## Using the library
 
-1. On first launch, choose **Add Folder** (or drop folders onto the window). The catalog scans and analyzes files in the background.
-2. Click a row to see its waveform, bar/beat grid and editable metadata. Double-click to audition.
-3. Change **BPM**, **Key**, **Beats/bar** or **Bar 1 offset** and press **Apply grid** to correct the detection; the grid redraws instantly without re-decoding. **Re-detect** re-runs analysis from the audio (manual overrides stay intact).
-4. Filter by search text, BPM range, key or tag, or click any folder in the left tree to show that folder and its subfolders; right-click a folder to remove it from the library (files on disk are untouched).
+1. On first launch, choose **File → Add Folder…** (or drop folders onto the window). The catalog scans and analyzes files in the background.
+2. Click a row to see its waveform and bar/beat grid at the bottom; double-click to audition.
+3. Open **File → Edit** (`Ctrl+I`, or right-click a row) to edit **BPM**, **Key**, **Beats/bar**, **Bar 1 offset**, tags and notes. Press **Save** to apply the overrides; the grid redraws instantly without re-decoding. **Re-detect** re-runs analysis from the audio (manual overrides stay intact).
+4. Filter by search text or tag, or click any folder in the left tree to show that folder and its subfolders; right-click a folder to remove it from the library (files on disk are untouched).
 5. Drag one or more rows from the table directly into your DAW (arrangement, clip slot, or browser). The drag supplies `text/uri-list` file URLs plus plain-text paths, so most DAWs import the actual audio file.
-6. New files are auto-tagged from their filenames (see `liber_sonorum/autotag.py` for the full alias table — add your own abbreviations there). Use **🏷 Auto-tag** to add missing tags to older or untagged files; existing custom tags are preserved.
+6. New files are auto-tagged from their filenames (see `liber_sonorum/autotag.py` for the full alias table — add your own abbreviations there). Use **File → Auto-tag from filenames** to add missing tags to older or untagged files; existing custom tags are preserved. Library actions (Add Folder, Rescan, Auto-tag, Re-analyze All) and export live in the **File** menu; the top bar holds only the search field.
 
 ### Waveform controls
 
@@ -94,7 +95,7 @@ Data directory: `~/Library/Application Support/Liber Sonorum/library.db` (macOS)
 
 - **macOS "Could not find the Qt platform plugin 'cocoa'"**: Apple's system Python marks files inside `.venv` with the BSD `hidden` flag, and Qt ignores hidden files when scanning plugins. Clear it with `chflags -R nohidden .venv` and restart.
 - **Linux playback error / PortAudio**: install `libportaudio2` (Debian/Ubuntu) or `portaudio` (Fedora/Arch).
-- **BPM/key looks wrong on a one-shot or percussive loop**: expected — use the detail panel's manual overrides and Apply grid.
+- **BPM/key looks wrong on a one-shot or percussive loop**: expected — use **File → Edit** manual overrides and Save.
 
 ## License
 

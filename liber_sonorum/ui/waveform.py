@@ -12,7 +12,9 @@ from PySide6.QtWidgets import QSizePolicy, QWidget, QToolTip
 
 from ..analyzer import grid_times
 from ..models import WAVEFORM_BUCKETS, format_time
-from ..theme import BORDER, GOLD, GOLD_DIM, INK, LAPIS, MUTED, VELLUM, VERMILION_BRIGHT
+from ..theme import (
+    ACCENT, ACCENT_BRIGHT, ACCENT_DIM, BORDER, BEAT_LINE, INK, MUTED,
+)
 
 RULER_H = 22
 BAR_LABEL_H = 18
@@ -240,7 +242,7 @@ class WaveformWidget(QWidget):
 
         if self._duration <= 0 or self._peaks is None or len(self._peaks) == 0:
             painter.setPen(QColor(MUTED))
-            painter.setFont(QFont("Inter", 11))
+            painter.setFont(QFont("Menlo", 11))
             painter.drawText(rect, Qt.AlignCenter, "Select a sample to view its waveform and beat grid")
             return
 
@@ -250,7 +252,7 @@ class WaveformWidget(QWidget):
 
         # Ruler ticks
         tick_step = self._nice_step(self._span / max(2, rect.width() / 90))
-        painter.setFont(QFont("Inter", 9))
+        painter.setFont(QFont("Menlo", 9))
         fm = QFontMetrics(painter.font())
         t0 = math.floor(self._view_start / tick_step) * tick_step
         t = t0
@@ -268,8 +270,8 @@ class WaveformWidget(QWidget):
         if self._loop:
             x1 = self._time_to_x(self._loop[0])
             x2 = self._time_to_x(self._loop[1])
-            painter.fillRect(QRectF(x1, wave.top(), max(0.0, x2 - x1), wave.height()), QColor(59, 91, 165, 55))
-            painter.setPen(QColor(LAPIS))
+            painter.fillRect(QRectF(x1, wave.top(), max(0.0, x2 - x1), wave.height()), QColor(28, 88, 40, 90))
+            painter.setPen(QColor(ACCENT))
             for x in (x1, x2):
                 painter.drawLine(int(x), int(wave.top()), int(x), int(wave.bottom()))
 
@@ -286,25 +288,25 @@ class WaveformWidget(QWidget):
                     x = int(self._time_to_x(t))
                     is_bar = (i % self._beats_per_bar == 0)
                     if is_bar:
-                        painter.setPen(QPen(QColor(GOLD_DIM), 1))
+                        painter.setPen(QPen(QColor(ACCENT_DIM), 1))
                         painter.drawLine(x, RULER_H, x, int(wave.bottom()))
                         bar_num = int(round((t - self._bar_offset) / (period * self._beats_per_bar))) + 1
                         if bar_num >= 1:
                             painter.setPen(QColor(MUTED))
                             painter.drawText(x + 3, self.height() - 4, f"bar {bar_num}")
                     else:
-                        painter.setPen(QPen(QColor("#3A352D"), 1))
+                        painter.setPen(QPen(QColor(BEAT_LINE), 1))
                         painter.drawLine(x, RULER_H + 3, x, int(wave.bottom()) - 2)
                 t += period
                 i += 1
         else:
-            painter.setPen(QColor(GOLD_DIM))
+            painter.setPen(QColor(MUTED))
             painter.drawText(int(wave.left()) + 8, self.height() - 4, "No BPM — grid unavailable")
 
         # Waveform peaks
         buckets = len(self._peaks)
         scale = wave.height() * 0.46 / max_amp
-        painter.setPen(QPen(QColor(GOLD), 1))
+        painter.setPen(QPen(QColor(ACCENT), 1))
         for x in range(int(wave.left()), int(wave.right())):
             t1 = self._view_start + (x - wave.left()) / wave.width() * self._span
             t2 = self._view_start + (x + 1 - wave.left()) / wave.width() * self._span
@@ -316,15 +318,15 @@ class WaveformWidget(QWidget):
             y_top = mid_y - hi * scale
             y_bot = mid_y - lo * scale
             painter.drawLine(x, int(y_top), x, int(max(y_top + 1, y_bot)))
-        painter.setPen(QColor("#4A4234"))
+        painter.setPen(QColor(BEAT_LINE))
         painter.drawLine(0, int(mid_y), rect.width(), int(mid_y))
 
         # Playhead
         if self._view_start <= self._playhead <= self._view_end:
             px = int(self._time_to_x(self._playhead))
-            painter.setPen(QPen(QColor(VERMILION_BRIGHT), 2))
+            painter.setPen(QPen(QColor(ACCENT_BRIGHT), 2))
             painter.drawLine(px, RULER_H, px, int(wave.bottom()))
-            painter.setBrush(QColor(VERMILION_BRIGHT))
+            painter.setBrush(QColor(ACCENT_BRIGHT))
             painter.setPen(Qt.NoPen)
             painter.drawPolygon(
                 [QPointF(px - 5, 2), QPointF(px + 5, 2), QPointF(px, 10)]
@@ -332,7 +334,7 @@ class WaveformWidget(QWidget):
             label = format_time(self._playhead, 2)
             lw = fm.horizontalAdvance(label) + 8
             lx = max(2, min(px - lw // 2, rect.width() - lw - 2))
-            painter.setPen(QColor(VELLUM))
+            painter.setPen(QColor(ACCENT_BRIGHT))
             painter.drawText(lx, 13, label)
 
         painter.end()

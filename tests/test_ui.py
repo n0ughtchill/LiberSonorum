@@ -37,12 +37,13 @@ def test_main_window_and_waveform(tmp_path, qapp):
     assert window.windowTitle() == APP_NAME
     assert window.model.rowCount() == 1
 
-    # Select the row and verify detail + waveform update and paint
-    index = window.model.index(0, 0)
+    # Select the row and verify waveform paints; details live in an on-demand dialog
     window.table.selectRow(0)
     qapp.processEvents()
-    assert window.detail.bpm_spin.value() == pytest.approx(120.0, abs=2.5)
+    assert not window.detail_dialog.isVisible()
+    assert window.detail_dialog.detail.bpm_spin.value() == pytest.approx(120.0, abs=2.5)
     assert window.waveform.grab().width() > 0
+    assert window.waveform.parent().layout().count() == 2  # waveform + transport only
     window.waveform.set_playhead(1.0)
     window.waveform._zoom_at(1.5, 100)
     assert window.waveform._zoom == pytest.approx(1.5)
@@ -140,13 +141,13 @@ def test_tag_sidebar_populates_and_filters(tmp_path, qapp):
     assert entries[None].startswith("All tags  (3)")
     assert entries["Bass Drum"] == "Bass Drum  (1)"
     assert entries["High Hat"] == "High Hat  (1)"
-    assert tag_filter_items(window) == ["All tags", "Bass Drum", "High Hat"]
+    assert window._active_tag is None
 
     bass_item = next(tag_list.topLevelItem(i) for i in range(tag_list.topLevelItemCount())
                      if tag_list.topLevelItem(i).data(0, role) == "Bass Drum")
     window._on_tag_selected(bass_item, 0)
     qapp.processEvents()
-    assert window.tag_filter.currentText() == "Bass Drum"
+    assert window._active_tag == "Bass Drum"
     assert window.model.rowCount() == 1
     assert window.model.samples[0].filename == "BD_01.wav"
     assert tag_list.currentItem().data(0, role) == "Bass Drum"
@@ -154,13 +155,129 @@ def test_tag_sidebar_populates_and_filters(tmp_path, qapp):
     # Clicking the active tag clears the filter
     window._on_tag_selected(bass_item, 0)
     qapp.processEvents()
-    assert window.tag_filter.currentText() == "All tags"
+    assert window._active_tag is None
     assert window.model.rowCount() == 3
     window.close()
 
 
-def tag_filter_items(window):
-    return [window.tag_filter.itemText(i) for i in range(window.tag_filter.count())]
+def test_toolbar_only_search_and_export_in_file_menu(tmp_path, qapp):
+    from PySide6.QtWidgets import QMenu, QToolBar
+    from liber_sonorum.audio import PlaybackEngine
+    from liber_sonorum.db import Database
+    from liber_sonorum.ui.main_window import MainWindow
+
+    window = MainWindow(Database(tmp_path / "menu.db"), playback=PlaybackEngine())
+    window.worker.stop()
+    window.show()
+    qapp.processEvents()
+
+    toolbars = window.findChildren(QToolBar)
+    assert len(toolbars) == 1
+    tb = toolbars[0]
+    assert [a.text() for a in tb.actions()] == [""]  # only the search widget action
+    assert window.search_edit in tb.findChildren(type(window.search_edit))
+    assert not hasattr(window, "bpm_min")
+    assert not hasattr(window, "key_filter")
+    assert not hasattr(window, "tag_filter")
+
+    menus = {m.title(): m for m in window.menuBar().findChildren(QMenu)}
+    labels = [a.text() for a in menus["File"].actions()]
+    assert any("Export CSV" in t for t in labels)
+    assert any("Copy Selected As" in t for t in labels)
+    assert any("Re-analyze" in t for t in labels)
+    window.close()
+
+
+def test_edit_dialog_layout_and_save(tmp_path, qapp):
+    import soundfile as sf
+    import numpy as np
+    from PySide6.QtWidgets import QFormLayout, QMenu, QSpacerItem
+    from liber_sonorum.audio import PlaybackEngine
+    from liber_sonorum.db import Database
+    from liber_sonorum.scanner import scan_folders
+    from liber_sonorum.ui.main_window import MainWindow
+
+    sf.write(tmp_path / "BD_120.wav", np.zeros(100, dtype="float32"), 8000)
+    db = Database(tmp_path / "edit.db")
+    db.add_folder(str(tmp_path))
+    scan_folders(db)
+
+    window = MainWindow(db, playback=PlaybackEngine())
+    window.worker.stop()
+    window.show()
+    qapp.processEvents()
+    window.table.selectRow(0)
+    qapp.processEvents()
+    sample = db.all_samples()[0]
+
+    menus = {m.title(): m for m in window.menuBar().findChildren(QMenu)}
+    assert "Edit" in [a.text() for a in menus["File"].actions()]
+    assert "Sample Details…" not in [a.text() for a in menus["File"].actions()]
+
+    dialog = window.detail_dialog
+    assert dialog.windowTitle() == "Edit"
+    detail = dialog.detail
+    assert not hasattr(detail, "apply_btn")
+    assert dialog.save_btn.text() == "Save"
+    assert dialog.close_btn.text() == "Close"
+    assert dialog.redetect_btn.text() == "Re-detect"
+
+    # Notes sits in the same form layout as the other entry fields
+    form = next(
+        layout for layout in detail.findChildren(QFormLayout)
+        if layout.labelForField(detail.notes_edit) is not None
+    )
+    assert form.labelForField(detail.notes_edit).text() == "Notes"
+    assert form.labelForField(detail.tags_edit).text() == "Tags"
+
+    # Re-detect, Save and Close share one right-aligned button row
+    main_layout = dialog.layout()
+    button_row = next(
+        main_layout.itemAt(i).layout() for i in range(main_layout.count())
+        if main_layout.itemAt(i).layout() is not None
+        and main_layout.itemAt(i).layout().indexOf(dialog.save_btn) >= 0
+    )
+    assert [button_row.itemAt(i).widget() for i in range(button_row.count())
+            if button_row.itemAt(i).widget() is not None] == [
+        dialog.redetect_btn, dialog.save_btn, dialog.close_btn,
+    ]
+    assert isinstance(button_row.itemAt(0), QSpacerItem)
+
+    detail.bpm_spin.setValue(126.5)
+    dialog._save()
+    qapp.processEvents()
+    assert not dialog.isVisible()
+    assert db.get(sample.id).manual_bpm == pytest.approx(126.5)
+    window.close()
+
+
+def test_table_columns_and_default_waveform_size(tmp_path, qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHeaderView
+    from liber_sonorum.audio import PlaybackEngine
+    from liber_sonorum.db import Database
+    from liber_sonorum.ui.main_window import MainWindow
+
+    window = MainWindow(Database(tmp_path / "columns.db"), playback=PlaybackEngine())
+    window.worker.stop()
+    window.show()
+    qapp.processEvents()
+    qapp.processEvents()
+
+    assert [window.model.headerData(c, Qt.Orientation.Horizontal)
+            for c in range(window.model.columnCount())] == [
+        "Name", "BPM", "Key", "Camelot", "Bars", "Time", "Tags", "Status",
+    ]
+    header = window.table.horizontalHeader()
+    assert header.sectionsMovable()
+    assert all(header.sectionResizeMode(c) == QHeaderView.ResizeMode.Interactive
+               for c in range(header.count()))
+
+    right = window.waveform.parent().parent()
+    table_h, bottom_h = right.sizes()
+    assert bottom_h < table_h
+    assert window.waveform.height() < window.table.height()
+    window.close()
 
 
 def test_drag_out_mime_data(tmp_path, qapp):

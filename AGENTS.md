@@ -30,7 +30,7 @@
 - `liber_sonorum/audio.py` — PortAudio `PlaybackEngine` with seek/loop/volume and playhead tracking
 - `liber_sonorum/ui/main_window.py` — `MainWindow`, `SampleTableModel`, `AnalysisWorker` (single background QThread), `AboutDialog`
 - `liber_sonorum/ui/waveform.py` — custom painted waveform with analytical beat/bar grid, ruler, loop, playhead, zoom/pan
-- `liber_sonorum/ui/detail.py` — metadata / grid override editor
+- `liber_sonorum/ui/detail.py` — `DetailPanel` and `DetailDialog` (on-demand metadata / grid override editor)
 - `liber_sonorum/theme.py` — palette, stylesheet, icon lookup
 - `assets/` — source `icon.svg`, generated PNG/ICO/ICNS; `liber_sonorum/assets/` holds packaged PNGs
 

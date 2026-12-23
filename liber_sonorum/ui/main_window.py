@@ -16,10 +16,10 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMainWindow, QMenuBar, QMessageBox, QProgressBar,
-    QPushButton, QSlider, QSplitter, QTableView, QToolBar, QTreeWidget,
+    QPushButton, QSizePolicy, QSlider, QSplitter, QTableView, QToolBar, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -27,14 +27,14 @@ from .. import APP_NAME, LICENSE_NAME, TAGLINE, __version__
 from ..analyzer import analyze_sample
 from ..audio import PlaybackEngine
 from ..db import Database
-from ..models import KEY_NAMES, Sample
+from ..models import Sample
 from ..scanner import is_audio_file, scan_folders
-from ..theme import GOLD, MUTED, VELLUM, load_app_icon
-from .detail import DetailPanel
+from ..theme import ACCENT, MUTED, load_app_icon
+from .detail import DetailDialog
 from .waveform import WaveformWidget
 
-COLUMNS = ["Name", "Folder", "BPM", "Key", "Camelot", "Bars", "Time", "Tags", "Conf.", "Status"]
-SORT_KEYS = ["filename", "folder", "bpm", "key", "camelot", "bars", "time", "tags", "status", "status"]
+COLUMNS = ["Name", "BPM", "Key", "Camelot", "Bars", "Time", "Tags", "Status"]
+SORT_KEYS = ["filename", "bpm", "key", "camelot", "bars", "time", "tags", "status"]
 
 
 class SampleTableModel(QAbstractTableModel):
@@ -60,9 +60,8 @@ class SampleTableModel(QAbstractTableModel):
         col = index.column()
         if role == Qt.ItemDataRole.DisplayRole:
             return [
-                s.filename, s.folder, s.bpm_label, s.key_label, s.camelot_label,
-                s.bars_label, s.time_label, s.tags_label, s.confidence_label,
-                s.status.replace("_", " "),
+                s.filename, s.bpm_label, s.key_label, s.camelot_label,
+                s.bars_label, s.time_label, s.tags_label, s.status.replace("_", " "),
             ][col]
         if role == Qt.ItemDataRole.ToolTipRole:
             return (
@@ -70,12 +69,12 @@ class SampleTableModel(QAbstractTableModel):
                 f"Key: {s.key_label} (conf {s.key_confidence or 0:.0%})\n"
                 f"Bars: {s.bars_label} · Time: {s.time_label}"
             )
-        if role == Qt.ItemDataRole.TextAlignmentRole and col in (2, 4, 5, 6, 8):
+        if role == Qt.ItemDataRole.TextAlignmentRole and col in (1, 3, 4, 5):
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.ForegroundRole and s.status == "error":
             from PySide6.QtGui import QColor
-            from ..theme import VERMILION_BRIGHT
-            return VERMILION_BRIGHT
+            from ..theme import ALERT
+            return ALERT
         return None
 
     def set_samples(self, samples: list[Sample]) -> None:
@@ -242,15 +241,24 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
         self._active_folder: Optional[str] = None
+        self._active_tag: Optional[str] = None
         self._build_ui()
         self._build_menus()
+        self.detail_dialog = DetailDialog(self)
+        self.detail_dialog.detail.grid_changed.connect(self._on_grid_changed)
+        self.detail_dialog.detail.metadata_changed.connect(self._on_metadata_changed)
+        self.detail_dialog.detail.redetect_requested.connect(self._queue_analysis)
         self._refresh_folders()
         self._refresh()
 
         if self.db.folders():
             self._rescan()
         else:
-            QTimer.singleShot(150, self._prompt_first_folder)
+            self._first_folder_timer = QTimer(self)
+            self._first_folder_timer.setSingleShot(True)
+            self._first_folder_timer.setInterval(150)
+            self._first_folder_timer.timeout.connect(self._prompt_first_folder)
+            self._first_folder_timer.start()
 
     # ---- UI construction ----------------------------------------------
 
@@ -299,15 +307,19 @@ class MainWindow(QMainWindow):
         self.table.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
         self.table.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.table.setSortingEnabled(True)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col in range(2, len(COLUMNS)):
-            self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        header = self.table.horizontalHeader()
+        header.setSectionsMovable(True)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(False)
+        for col, width in enumerate((300, 80, 100, 90, 70, 90, 220, 110)):
+            self.table.setColumnWidth(col, width)
         self.table.selectionModel().selectionChanged.connect(self._on_selection_changed)
         self.table.doubleClicked.connect(lambda _: self._toggle_play())
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._table_context_menu)
         right.addWidget(self.table)
 
-        # Bottom: waveform + transport + detail
+        # Bottom: waveform + transport
         bottom = QWidget()
         bottom_layout = QVBoxLayout(bottom)
         bottom_layout.setContentsMargins(0, 0, 0, 0)
@@ -331,7 +343,7 @@ class MainWindow(QMainWindow):
         self.clear_loop_btn = QPushButton("Clear loop")
         self.clear_loop_btn.clicked.connect(self._clear_loop)
         self.time_label = QLabel("00:00.0 / 00:00.0")
-        self.time_label.setStyleSheet(f"color: {GOLD};")
+        self.time_label.setStyleSheet(f"color: {ACCENT};")
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(80)
@@ -348,59 +360,24 @@ class MainWindow(QMainWindow):
         transport.addWidget(self.vol_slider)
         bottom_layout.addLayout(transport)
 
-        self.detail = DetailPanel()
-        self.detail.grid_changed.connect(self._on_grid_changed)
-        self.detail.metadata_changed.connect(self._on_metadata_changed)
-        self.detail.redetect_requested.connect(self._queue_analysis)
-        bottom_layout.addWidget(self.detail)
-
         right.addWidget(bottom)
+        right.setStretchFactor(0, 3)
+        right.setStretchFactor(1, 1)
         main_split.setSizes([220, 1060])
-        right.setSizes([460, 340])
+        right.setSizes([550, 190])
 
-        # Toolbar
+        # Toolbar: search only; library actions and export live in the File menu.
         tb = QToolBar("Library")
         tb.setMovable(False)
+        tb.setFloatable(False)
         self.addToolBar(tb)
-        self._add_action(tb, "＋ Add Folder", "Add a folder to the library (Ctrl+O)", self._add_folder, "Ctrl+O")
-        self._add_action(tb, "↻ Rescan", "Scan folders for new or changed files (F5)", self._rescan, "F5")
-        self._add_action(tb, "⚡ Re-analyze", "Re-detect BPM and key for all files", self._reanalyze_all)
-        self._add_action(tb, "🏷 Auto-tag", "Add filename-based tags (BD, HH, OH, …) to library samples", self._auto_tag_all)
-        tb.addSeparator()
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Search name, folder, tags, notes… (Ctrl+F)")
-        self.search_edit.setFixedWidth(240)
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.setMinimumWidth(240)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.textChanged.connect(self._refresh)
         tb.addWidget(self.search_edit)
-        tb.addWidget(QLabel("  BPM "))
-        self.bpm_min = QDoubleSpinBox()
-        self.bpm_min.setRange(0, 300)
-        self.bpm_min.setDecimals(0)
-        self.bpm_min.setFixedWidth(58)
-        self.bpm_min.setSpecialValueText("--")
-        self.bpm_min.valueChanged.connect(self._refresh)
-        tb.addWidget(self.bpm_min)
-        tb.addWidget(QLabel("–"))
-        self.bpm_max = QDoubleSpinBox()
-        self.bpm_max.setRange(0, 300)
-        self.bpm_max.setDecimals(0)
-        self.bpm_max.setFixedWidth(58)
-        self.bpm_max.setSpecialValueText("--")
-        self.bpm_max.valueChanged.connect(self._refresh)
-        tb.addWidget(self.bpm_max)
-        tb.addWidget(QLabel("  Key "))
-        self.key_filter = QComboBox()
-        self.key_filter.addItem("Any")
-        self.key_filter.addItems(KEY_NAMES)
-        self.key_filter.currentTextChanged.connect(self._refresh)
-        tb.addWidget(self.key_filter)
-        self.tag_filter = QComboBox()
-        self.tag_filter.addItem("All tags")
-        self.tag_filter.currentTextChanged.connect(self._on_tag_filter_changed)
-        tb.addWidget(self.tag_filter)
-        tb.addSeparator()
-        self._add_action(tb, "Export CSV", "Export visible list to CSV", self._export_csv)
-        self._add_action(tb, "Copy as…", "Copy selected files named BPM_Key_Filename", self._copy_as)
 
         status = self.statusBar()
         self.status_label = QLabel("Ready")
@@ -427,9 +404,12 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self._add_action(file_menu, "Add Folder…", "Add folder", self._add_folder, "Ctrl+O"))
         file_menu.addAction(self._add_action(file_menu, "Rescan", "Rescan", self._rescan, "F5"))
         file_menu.addAction(self._add_action(file_menu, "Auto-tag from filenames", "Auto-tag", self._auto_tag_all))
+        file_menu.addAction(self._add_action(file_menu, "Re-analyze All", "Re-detect BPM and key for all files", self._reanalyze_all))
         file_menu.addSeparator()
-        file_menu.addAction(self._add_action(file_menu, "Export CSV…", "Export", self._export_csv))
-        file_menu.addAction(self._add_action(file_menu, "Copy Selected As…", "Copy", self._copy_as))
+        file_menu.addAction(self._add_action(file_menu, "Edit", "Edit BPM, key, grid, tags and notes for the selected sample", self._show_sample_details, "Ctrl+I"))
+        file_menu.addSeparator()
+        file_menu.addAction(self._add_action(file_menu, "Export CSV…", "Export visible list to CSV", self._export_csv))
+        file_menu.addAction(self._add_action(file_menu, "Copy Selected As…", "Copy selected files named BPM_Key_Filename", self._copy_as))
         file_menu.addSeparator()
         file_menu.addAction(self._add_action(file_menu, "Quit", "Quit", self.close, "Ctrl+Q"))
         help_menu = bar.addMenu("Help")
@@ -438,6 +418,8 @@ class MainWindow(QMainWindow):
     # ---- library / folders --------------------------------------------
 
     def _prompt_first_folder(self) -> None:
+        if not self.isVisible():
+            return
         reply = QMessageBox.question(
             self, APP_NAME,
             "No folders are in the library yet.\n\nAdd a folder of audio samples to get started?",
@@ -514,6 +496,35 @@ class MainWindow(QMainWindow):
         chosen = menu.exec(self.folder_tree.viewport().mapToGlobal(pos))
         if chosen == remove:
             self._remove_selected_folder()
+
+    def _table_context_menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        index = self.table.indexAt(pos)
+        if not index.isValid():
+            return
+        self.table.selectRow(index.row())
+        sample = self.model.sample_at(index.row())
+        if sample is None:
+            return
+        menu = QMenu(self)
+        details = menu.addAction("Edit")
+        redetect = menu.addAction("Re-detect BPM / key")
+        chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
+        if chosen == details:
+            self._show_sample_details()
+        elif chosen == redetect and sample.id is not None:
+            self._queue_analysis(sample.id)
+
+    def _show_sample_details(self) -> None:
+        if self._selected is None:
+            return
+        self._sync_detail_dialog(self._selected)
+        self.detail_dialog.show()
+        self.detail_dialog.raise_()
+        self.detail_dialog.activateWindow()
+
+    def _sync_detail_dialog(self, sample: Optional[Sample]) -> None:
+        self.detail_dialog.detail.set_sample(sample)
 
     def _refresh_folders(self) -> None:
         # Preserve which branches were expanded across rebuilds caused by analysis updates.
@@ -614,48 +625,36 @@ class MainWindow(QMainWindow):
 
     def _refresh_tags(self) -> None:
         counts = self.db.tag_counts()
-        active_tag = self.tag_filter.currentText()
-        if active_tag == "All tags":
-            active_tag = None
+        if self._active_tag is not None and self._active_tag not in counts:
+            self._active_tag = None
 
         self.tag_list.blockSignals(True)
         self.tag_list.clear()
         all_item = QTreeWidgetItem([f"All tags  ({len(self.db.all_samples())})"])
         all_item.setData(0, Qt.ItemDataRole.UserRole, None)
         self.tag_list.addTopLevelItem(all_item)
+        selected = all_item
         for tag, count in counts.items():
             item = QTreeWidgetItem([f"{tag}  ({count})"])
             item.setData(0, Qt.ItemDataRole.UserRole, tag)
             item.setToolTip(0, f"{count} sample(s)")
             self.tag_list.addTopLevelItem(item)
+            if tag == self._active_tag:
+                selected = item
         self.tag_list.blockSignals(False)
+        self._sync_tag_selection()
 
-        self.tag_filter.blockSignals(True)
-        self.tag_filter.clear()
-        self.tag_filter.addItem("All tags")
-        self.tag_filter.addItems(list(counts))
-        idx = self.tag_filter.findText(active_tag) if active_tag else 0
-        self.tag_filter.setCurrentIndex(max(0, idx))
-        self.tag_filter.blockSignals(False)
-        self._sync_tag_list_selection()
-
-    def _sync_tag_list_selection(self) -> None:
-        active_tag = self.tag_filter.currentText()
-        active_tag = None if active_tag == "All tags" else active_tag
+    def _sync_tag_selection(self) -> None:
         self.tag_list.blockSignals(True)
         selected = self.tag_list.topLevelItem(0)
         for i in range(1, self.tag_list.topLevelItemCount()):
             item = self.tag_list.topLevelItem(i)
-            if item.data(0, Qt.ItemDataRole.UserRole) == active_tag:
+            if item.data(0, Qt.ItemDataRole.UserRole) == self._active_tag:
                 selected = item
                 break
         if selected is not None:
             self.tag_list.setCurrentItem(selected)
         self.tag_list.blockSignals(False)
-
-    def _on_tag_filter_changed(self, *_args) -> None:
-        self._refresh()
-        self._sync_tag_list_selection()
 
     def _on_folder_selected(self, item, _column) -> None:
         data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -664,9 +663,9 @@ class MainWindow(QMainWindow):
 
     def _on_tag_selected(self, item, _column) -> None:
         tag = item.data(0, Qt.ItemDataRole.UserRole)
-        current = self.tag_filter.currentText()
-        chosen = None if not tag or current == tag else tag
-        self.tag_filter.setCurrentText(chosen or "All tags")
+        self._active_tag = None if not tag or self._active_tag == tag else tag
+        self._sync_tag_selection()
+        self._refresh()
 
     def _schedule_rescan(self, _path: str = "") -> None:
         self._rescan_timer.start()
@@ -698,25 +697,16 @@ class MainWindow(QMainWindow):
         self._refresh_folders()
         self._refresh()
         if self._selected and self._selected.id is not None:
-            self.detail.set_sample(self.db.get(self._selected.id))
+            self._sync_detail_dialog(self.db.get(self._selected.id))
         self.status_label.setText(f"Auto-tagged {updated} sample(s) from filenames")
 
     # ---- filtering / display ------------------------------------------
 
     def _current_filters(self) -> dict:
-        bmin = self.bpm_min.value() or None
-        bmax = self.bpm_max.value() or None
-        key = self.key_filter.currentText()
-        key = None if key == "Any" else key
-        tag = self.tag_filter.currentText()
-        tag = None if tag == "All tags" else tag
         return {
             "search": self.search_edit.text(),
-            "folder": getattr(self, "_active_folder", None),
-            "bpm_min": bmin,
-            "bpm_max": bmax,
-            "key": key,
-            "tags": [tag] if tag else [],
+            "folder": self._active_folder,
+            "tags": [self._active_tag] if self._active_tag else [],
             "status": None,
             "sort_by": "filename",
             "sort_desc": False,
@@ -736,7 +726,7 @@ class MainWindow(QMainWindow):
             sample = self.db.get(sample.id) or sample
             self._selected = sample
         self.waveform.set_sample(sample)
-        self.detail.set_sample(sample)
+        self._sync_detail_dialog(sample)
         self.time_label.setText(f"00:00.0 / {sample.time_label if sample else '--:--'}")
         if sample and self.playback.path != sample.path:
             self.playback.pause()
@@ -752,7 +742,7 @@ class MainWindow(QMainWindow):
                 if self._selected and self._selected.id == sample_id:
                     self._selected = sample
                     self.waveform.set_sample(sample)
-                    self.detail.set_sample(sample)
+                    self._sync_detail_dialog(sample)
         self._refresh_folders()
         self._update_progress()
 
@@ -781,7 +771,7 @@ class MainWindow(QMainWindow):
         if sample:
             self._selected = sample
             self.waveform.set_sample(sample)
-            self.detail.set_sample(sample)
+            self._sync_detail_dialog(sample)
         row = self.model.row_for_id(sample_id)
         if row is not None and sample:
             self.model.samples[row] = sample
@@ -957,6 +947,8 @@ class MainWindow(QMainWindow):
         AboutDialog(self).exec()
 
     def closeEvent(self, event):
+        if hasattr(self, "_first_folder_timer"):
+            self._first_folder_timer.stop()
         self.worker.stop()
         self.playback.close()
         super().closeEvent(event)

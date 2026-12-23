@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -70,25 +70,12 @@ class DetailPanel(QWidget):
         self.tags_edit = QLineEdit()
         self.tags_edit.setPlaceholderText("comma-separated tags")
         form.addRow("Tags", self.tags_edit)
-        layout.addLayout(form)
 
         self.notes_edit = QTextEdit()
-        self.notes_edit.setFixedHeight(52)
+        self.notes_edit.setFixedHeight(56)
         self.notes_edit.setPlaceholderText("Notes...")
-        layout.addWidget(self.notes_edit)
-
-        buttons = QHBoxLayout()
-        self.apply_btn = QPushButton("Apply grid")
-        self.apply_btn.setToolTip("Apply BPM, key, beats/bar and offset overrides")
-        self.redetect_btn = QPushButton("Re-detect")
-        self.redetect_btn.setToolTip("Re-run BPM and key analysis from the audio")
-        buttons.addWidget(self.apply_btn)
-        buttons.addWidget(self.redetect_btn)
-        buttons.addStretch()
-        layout.addLayout(buttons)
-
-        self.apply_btn.clicked.connect(self._on_apply)
-        self.redetect_btn.clicked.connect(self._on_redetect)
+        form.addRow("Notes", self.notes_edit)
+        layout.addLayout(form)
 
     def set_sample(self, sample: Optional[Sample]) -> None:
         self._updating = True
@@ -128,7 +115,7 @@ class DetailPanel(QWidget):
         self.notes_edit.setPlainText(sample.notes)
         self._updating = False
 
-    def _on_apply(self) -> None:
+    def apply_changes(self) -> None:
         if self._sample is None or self._updating:
             return
         bpm = self.bpm_spin.value() or None
@@ -147,6 +134,44 @@ class DetailPanel(QWidget):
         }
         self.grid_changed.emit(self._sample.id, changes)
 
-    def _on_redetect(self) -> None:
+    def request_redetect(self) -> None:
         if self._sample is not None:
             self.redetect_requested.emit(self._sample.id)
+
+
+class DetailDialog(QDialog):
+    """On-demand sample editor, kept out of the main window layout."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit")
+        self.resize(460, 420)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(6)
+        self.detail = DetailPanel(self)
+        layout.addWidget(self.detail)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        self.redetect_btn = QPushButton("Re-detect")
+        self.redetect_btn.setToolTip("Re-run BPM and key analysis from the audio")
+        self.save_btn = QPushButton("Save")
+        self.save_btn.setToolTip("Save BPM, key, beats/bar, offset, tags and notes")
+        self.close_btn = QPushButton("Close")
+        buttons.addWidget(self.redetect_btn)
+        buttons.addWidget(self.save_btn)
+        buttons.addWidget(self.close_btn)
+        layout.addLayout(buttons)
+
+        self.redetect_btn.clicked.connect(self._redetect)
+        self.save_btn.clicked.connect(self._save)
+        self.close_btn.clicked.connect(self.close)
+
+    def _save(self) -> None:
+        self.detail.apply_changes()
+        self.close()
+
+    def _redetect(self) -> None:
+        self.detail.request_redetect()
+        self.close()

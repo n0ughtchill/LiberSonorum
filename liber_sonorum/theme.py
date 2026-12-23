@@ -6,32 +6,37 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication, QIcon
 
-INK = "#171614"
-PANEL = "#22201D"
-PANEL_ALT = "#2B2823"
-BORDER = "#3C3730"
-VELLUM = "#EDE3CE"
-MUTED = "#A89C84"
-GOLD = "#D4AF37"
-GOLD_DIM = "#8D7433"
-VERMILION = "#A83226"
-VERMILION_BRIGHT = "#E05240"
-LAPIS = "#3B5BA5"
+# Old-school phosphor CRT palette: bright green on near-black.
+INK = "#040904"
+PANEL = "#0A140A"
+PANEL_ALT = "#0F1F0F"
+BORDER = "#1D3A1D"
+TEXT = "#A8FF9A"
+MUTED = "#5CA854"
+ACCENT = "#39FF6A"
+ACCENT_DIM = "#1F7A38"
+ACCENT_BRIGHT = "#D2FFC4"
+BEAT_LINE = "#143418"
+SELECTION = "#1B662E"
+SELECTION_TEXT = "#E2FFD8"
+SCROLL_HANDLE = "#2D6A36"
+ALERT = "#FFB347"  # amber CRT error text
+FONT_MONO = '"Menlo", "Consolas", "DejaVu Sans Mono", monospace'
 
 STYLESHEET = f"""
 QWidget {{
     background: {INK};
-    color: {VELLUM};
-    font-family: "Inter", "Segoe UI", "Helvetica Neue", sans-serif;
+    color: {TEXT};
+    font-family: {FONT_MONO};
     font-size: 12px;
 }}
 QMainWindow, QDialog {{ background: {INK}; }}
 QMenuBar, QMenu {{
     background: {PANEL};
-    color: {VELLUM};
+    color: {TEXT};
     border-bottom: 1px solid {BORDER};
 }}
-QMenuBar::item:selected, QMenu::item:selected {{ background: {GOLD_DIM}; }}
+QMenuBar::item:selected, QMenu::item:selected {{ background: {ACCENT_DIM}; color: {SELECTION_TEXT}; }}
 QToolBar {{
     background: {PANEL};
     border-bottom: 1px solid {BORDER};
@@ -40,29 +45,30 @@ QToolBar {{
 }}
 QToolButton, QPushButton {{
     background: {PANEL_ALT};
-    color: {VELLUM};
+    color: {TEXT};
     border: 1px solid {BORDER};
-    border-radius: 4px;
+    border-radius: 3px;
     padding: 5px 10px;
 }}
-QToolButton:hover, QPushButton:hover {{ border-color: {GOLD_DIM}; background: #353029; }}
-QToolButton:pressed, QPushButton:pressed {{ background: {GOLD_DIM}; }}
-QToolButton:checked {{ border-color: {GOLD}; color: {GOLD}; }}
+QToolButton:hover, QPushButton:hover {{ border-color: {ACCENT}; background: #163016; }}
+QToolButton:pressed, QPushButton:pressed {{ background: {ACCENT_DIM}; color: {SELECTION_TEXT}; }}
+QToolButton:checked {{ border-color: {ACCENT}; color: {ACCENT}; }}
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit {{
     background: {PANEL_ALT};
-    color: {VELLUM};
+    color: {TEXT};
     border: 1px solid {BORDER};
-    border-radius: 4px;
+    border-radius: 3px;
     padding: 4px 6px;
-    selection-background-color: {GOLD_DIM};
+    selection-background-color: {ACCENT_DIM};
+    selection-color: {SELECTION_TEXT};
 }}
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {GOLD}; }}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
 QLabel {{ background: transparent; }}
-QLabel#title {{ color: {GOLD}; font-size: 18px; font-weight: 600; }}
+QLabel#title {{ color: {ACCENT}; font-size: 18px; font-weight: 600; }}
 QLabel#subtitle {{ color: {MUTED}; font-style: italic; }}
 QHeaderView::section {{
     background: {PANEL};
-    color: {GOLD};
+    color: {ACCENT};
     border: none;
     border-bottom: 1px solid {BORDER};
     border-right: 1px solid {BORDER};
@@ -71,11 +77,11 @@ QHeaderView::section {{
 }}
 QTableView {{
     background: {PANEL};
-    alternate-background-color: #26231F;
+    alternate-background-color: #0D1A0D;
     gridline-color: {BORDER};
     border: 1px solid {BORDER};
-    selection-background-color: {GOLD_DIM};
-    selection-color: {VELLUM};
+    selection-background-color: {SELECTION};
+    selection-color: {SELECTION_TEXT};
 }}
 QTableView::item {{ padding: 3px 6px; }}
 QTreeWidget, QListWidget {{
@@ -83,28 +89,31 @@ QTreeWidget, QListWidget {{
     border: 1px solid {BORDER};
     outline: 0;
 }}
-QTreeWidget::item:selected, QListWidget::item:selected {{ background: {GOLD_DIM}; }}
+QTreeWidget::item:selected, QListWidget::item:selected {{
+    background: {SELECTION};
+    color: {SELECTION_TEXT};
+}}
 QSplitter::handle {{ background: {BORDER}; }}
 QScrollBar:vertical {{ background: {INK}; width: 10px; }}
-QScrollBar::handle:vertical {{ background: #4A443B; border-radius: 4px; }}
+QScrollBar::handle:vertical {{ background: {SCROLL_HANDLE}; border-radius: 4px; }}
 QScrollBar:horizontal {{ background: {INK}; height: 10px; }}
-QScrollBar::handle:horizontal {{ background: #4A443B; border-radius: 4px; }}
+QScrollBar::handle:horizontal {{ background: {SCROLL_HANDLE}; border-radius: 4px; }}
 QStatusBar {{ background: {PANEL}; border-top: 1px solid {BORDER}; color: {MUTED}; }}
 QGroupBox {{
     border: 1px solid {BORDER};
-    border-radius: 5px;
+    border-radius: 4px;
     margin-top: 10px;
     padding: 8px;
     font-weight: 600;
-    color: {GOLD};
+    color: {ACCENT};
 }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
-QProgressBar {{ background: {PANEL_ALT}; border: 1px solid {BORDER}; border-radius: 4px; text-align: center; }}
-QProgressBar::chunk {{ background: {GOLD_DIM}; }}
+QProgressBar {{ background: {PANEL_ALT}; border: 1px solid {BORDER}; border-radius: 3px; text-align: center; }}
+QProgressBar::chunk {{ background: {ACCENT_DIM}; }}
 QSlider::groove:horizontal {{ background: {PANEL_ALT}; height: 4px; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {GOLD}; width: 12px; margin: -4px 0; border-radius: 6px; }}
-QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {BORDER}; background: {PANEL_ALT}; border-radius: 3px; }}
-QCheckBox::indicator:checked {{ background: {GOLD}; border-color: {GOLD}; }}
+QSlider::handle:horizontal {{ background: {ACCENT}; width: 12px; margin: -4px 0; border-radius: 6px; }}
+QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {BORDER}; background: {PANEL_ALT}; border-radius: 2px; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 """
 
 
