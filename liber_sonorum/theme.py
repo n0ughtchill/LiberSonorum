@@ -53,6 +53,16 @@ QToolButton, QPushButton {{
 QToolButton:hover, QPushButton:hover {{ border-color: {ACCENT}; background: #163016; }}
 QToolButton:pressed, QPushButton:pressed {{ background: {ACCENT_DIM}; color: {SELECTION_TEXT}; }}
 QToolButton:checked {{ border-color: {ACCENT}; color: {ACCENT}; }}
+QToolButton#sectionHeader {{
+    background: transparent;
+    border: none;
+    color: {ACCENT};
+    font-weight: 600;
+    padding: 3px 2px;
+    text-align: left;
+}}
+QToolButton#sectionHeader:hover {{ color: {ACCENT_BRIGHT}; background: transparent; }}
+QToolButton#sectionHeader:checked {{ color: {ACCENT}; }}
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit {{
     background: {PANEL_ALT};
     color: {TEXT};
