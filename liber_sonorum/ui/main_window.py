@@ -11,16 +11,17 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import (
-    QAbstractTableModel, QFileSystemWatcher, QMimeData, QModelIndex,
+    QAbstractTableModel, QEvent, QFileSystemWatcher, QMimeData, QModelIndex,
     Qt, QThread, QTimer, QUrl, Signal,
 )
-from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QDrag, QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox,
-    QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
+    QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
     QInputDialog, QLabel, QLineEdit, QMainWindow, QMenuBar, QMessageBox,
-    QProgressBar, QPushButton, QSizePolicy, QSlider, QSplitter, QTableView,
-    QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QProgressBar, QPushButton, QSizePolicy, QSlider, QSpacerItem, QSplitter,
+    QTableView, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
 from .. import APP_NAME, LICENSE_NAME, TAGLINE, __version__
@@ -214,12 +215,23 @@ class AboutDialog(QDialog):
         layout.addWidget(buttons)
 
 
-class CollapsibleSection(QWidget):
-    """Sidebar section whose header toggles the visibility of its content."""
+SECTION_MIME = "application/x-liber-sonorum-section"
 
-    def __init__(self, title: str, content: QWidget, expanded: bool = True, parent=None):
+
+class CollapsibleSection(QWidget):
+    """Sidebar section whose header toggles its content and can be dragged to reorder."""
+
+    expanded_changed = Signal()
+    reorder_requested = Signal(str, str, bool)  # source key, target key, drop after target
+
+    def __init__(self, key: str, title: str, content: QWidget,
+                 expanded: bool = True, parent=None):
         super().__init__(parent)
+        self.key = key
         self.content = content
+        self._drag_start = None
+        self.setAcceptDrops(True)
+
         self.header = QToolButton()
         self.header.setObjectName("sectionHeader")
         self.header.setText(title)
@@ -227,11 +239,19 @@ class CollapsibleSection(QWidget):
         self.header.setChecked(expanded)
         self.header.setAutoRaise(True)
         self.header.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.header.clicked.connect(self._apply_state)
+        self.header.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.header.clicked.connect(lambda _checked: self._apply_state(self.header.isChecked()))
+        self.header.installEventFilter(self)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        layout.addWidget(self.header)
+        layout.setSpacing(0)
+        self.header_row = QGridLayout()
+        self.header_row.setContentsMargins(0, 0, 0, 0)
+        self.header_row.setSpacing(0)
+        self.header_row.setColumnStretch(0, 1)
+        self.header_row.addWidget(self.header, 0, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addLayout(self.header_row)
         layout.addWidget(content)
         self._apply_state(expanded)
 
@@ -243,8 +263,9 @@ class CollapsibleSection(QWidget):
         # A collapsed section shrinks to just its header instead of keeping stretch space.
         self.setSizePolicy(
             QSizePolicy.Policy.Preferred,
-            QSizePolicy.Policy.Maximum if expanded else QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Expanding if expanded else QSizePolicy.Policy.Fixed,
         )
+        self.expanded_changed.emit()
 
     def is_expanded(self) -> bool:
         return self.header.isChecked()
@@ -253,11 +274,56 @@ class CollapsibleSection(QWidget):
         self.header.setChecked(expanded)
         self._apply_state(expanded)
 
+    # ---- drag to reorder ----------------------------------------------
+
+    def eventFilter(self, obj, event):
+        if obj is self.header:
+            kind = event.type()
+            if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                self._drag_start = event.position().toPoint()
+            elif kind == QEvent.Type.MouseMove and self._drag_start is not None:
+                if event.buttons() & Qt.MouseButton.LeftButton:
+                    offset = event.position().toPoint() - self._drag_start
+                    if offset.manhattanLength() >= QApplication.startDragDistance():
+                        self._drag_start = None
+                        self._start_drag()
+            elif kind == QEvent.Type.MouseButtonRelease:
+                self._drag_start = None
+        return super().eventFilter(obj, event)
+
+    def _start_drag(self) -> None:
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(SECTION_MIME, self.key.encode("utf-8"))
+        drag.setMimeData(mime)
+        drag.exec(Qt.DropAction.MoveAction)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(SECTION_MIME):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat(SECTION_MIME):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if not event.mimeData().hasFormat(SECTION_MIME):
+            return super().dropEvent(event)
+        source = bytes(event.mimeData().data(SECTION_MIME)).decode("utf-8")
+        after = event.position().y() > self.height() / 2
+        if source != self.key:
+            self.reorder_requested.emit(source, self.key, after)
+        event.acceptProposedAction()
+
 
 class ProjectTree(QTreeWidget):
     """Project tree that accepts sample rows dragged out of the library table."""
 
-    samples_dropped = Signal(int, list)
+    samples_dropped = Signal(object, list)  # project under the cursor (or None), file paths
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -285,11 +351,10 @@ class ProjectTree(QTreeWidget):
             return super().dropEvent(event)
         item = self.itemAt(event.position().toPoint())
         project_id = item.data(0, Qt.ItemDataRole.UserRole) if item else None
-        if project_id is None:
-            event.ignore()
-            return
+        if project_id is not None:
+            project_id = int(project_id)
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
-        self.samples_dropped.emit(int(project_id), paths)
+        self.samples_dropped.emit(project_id, paths)
         event.acceptProposedAction()
 
 
@@ -321,7 +386,9 @@ class MainWindow(QMainWindow):
 
         self._active_folder: Optional[str] = None
         self._active_tag: Optional[str] = None
-        self._active_project: Optional[int] = None
+        # The checked project is the drop target; filtering is a separate, opt-in state.
+        self._working_project: Optional[int] = None
+        self._project_filter: Optional[int] = None
         self._build_ui()
         self._build_menus()
         self.detail_dialog = DetailDialog(self)
@@ -357,7 +424,9 @@ class MainWindow(QMainWindow):
         sidebar.setMinimumWidth(180)
         side_layout = QVBoxLayout(sidebar)
         side_layout.setContentsMargins(0, 0, 0, 0)
-        side_layout.setSpacing(4)
+        side_layout.setSpacing(0)
+        self._side_layout = side_layout
+        self._sidebar_spacer = None
 
         self.folder_tree = QTreeWidget()
         self.folder_tree.setHeaderHidden(True)
@@ -366,26 +435,49 @@ class MainWindow(QMainWindow):
         self.folder_tree.itemClicked.connect(self._on_folder_selected)
         self.folder_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.folder_tree.customContextMenuRequested.connect(self._folder_context_menu)
-        self.folders_section = CollapsibleSection("FOLDERS", self.folder_tree)
-        side_layout.addWidget(self.folders_section, 2)
+        self.folders_section = CollapsibleSection("folders", "FOLDERS", self.folder_tree)
 
         self.tag_list = QTreeWidget()
         self.tag_list.setHeaderHidden(True)
         self.tag_list.setRootIsDecorated(False)
         self.tag_list.itemClicked.connect(self._on_tag_selected)
-        self.tags_section = CollapsibleSection("TAGS", self.tag_list)
-        side_layout.addWidget(self.tags_section, 1)
+        self.tags_section = CollapsibleSection("tags", "TAGS", self.tag_list)
 
         self.project_tree = ProjectTree()
         self.project_tree.setHeaderHidden(True)
         self.project_tree.setRootIsDecorated(True)
+        # Checkbox lives in its own narrow column so names align with the folder tree.
+        self.project_tree.setColumnCount(2)
+        self.project_tree.header().setStretchLastSection(False)
+        self.project_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.project_tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.project_tree.setColumnWidth(1, 24)
         self.project_tree.setExpandsOnDoubleClick(True)
         self.project_tree.itemClicked.connect(self._on_project_selected)
         self.project_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.project_tree.customContextMenuRequested.connect(self._project_context_menu)
         self.project_tree.samples_dropped.connect(self._on_samples_dropped)
-        self.projects_section = CollapsibleSection("PROJECTS", self.project_tree)
-        side_layout.addWidget(self.projects_section, 2)
+        self.projects_section = CollapsibleSection("projects", "PROJECTS", self.project_tree)
+        self.new_project_btn = QToolButton()
+        self.new_project_btn.setObjectName("sectionAction")
+        self.new_project_btn.setText("+")
+        self.new_project_btn.setToolTip("New project")
+        self.new_project_btn.setAutoRaise(True)
+        self.new_project_btn.clicked.connect(lambda: self._new_project())
+        self.projects_section.header_row.addWidget(
+            self.new_project_btn, 0, 0, Qt.AlignmentFlag.AlignRight
+        )
+
+        self._sections = {
+            "folders": self.folders_section,
+            "tags": self.tags_section,
+            "projects": self.projects_section,
+        }
+        self._section_order = ["projects", "folders", "tags"]
+        for section in self._sections.values():
+            section.expanded_changed.connect(self._relayout_sidebar)
+            section.reorder_requested.connect(self._move_section)
+        self._relayout_sidebar()
 
         main_split.addWidget(sidebar)
 
@@ -520,6 +612,43 @@ class MainWindow(QMainWindow):
         help_menu = bar.addMenu("Help")
         help_menu.addAction(self._add_action(help_menu, f"About {APP_NAME}", "About", self._show_about))
 
+    # ---- sidebar sections ---------------------------------------------
+
+    def _relayout_sidebar(self) -> None:
+        """Keep collapsed sections flush at the bottom, expanded ones above in user order."""
+        if not hasattr(self, "_sections"):
+            return
+        expanded = [k for k in self._section_order if self._sections[k].is_expanded()]
+        collapsed = [k for k in self._section_order if not self._sections[k].is_expanded()]
+        for key in self._section_order:
+            self._side_layout.removeWidget(self._sections[key])
+        if self._sidebar_spacer is not None:
+            self._side_layout.removeItem(self._sidebar_spacer)
+            self._sidebar_spacer = None
+        # Expanded sections absorb free space; the spacer only grows when nothing is expanded,
+        # which pins the collapsed headers to the bottom edge with no gaps between them.
+        for key in expanded:
+            self._side_layout.addWidget(self._sections[key], 100)
+        if collapsed:
+            self._sidebar_spacer = QSpacerItem(
+                0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding
+            )
+            self._side_layout.addItem(self._sidebar_spacer)
+            # With expanded sections present they absorb the space; alone, the spacer does.
+            self._side_layout.setStretch(
+                self._side_layout.count() - 1, 0 if expanded else 1
+            )
+        for key in collapsed:
+            self._side_layout.addWidget(self._sections[key], 0)
+
+    def _move_section(self, source: str, target: str, after: bool) -> None:
+        if source == target or source not in self._section_order or target not in self._section_order:
+            return
+        self._section_order.remove(source)
+        index = self._section_order.index(target)
+        self._section_order.insert(index + (1 if after else 0), source)
+        self._relayout_sidebar()
+
     # ---- library / folders --------------------------------------------
 
     def _prompt_first_folder(self) -> None:
@@ -621,7 +750,7 @@ class MainWindow(QMainWindow):
         }
         new_project_action = project_menu.addAction("New Project…")
         remove_action = None
-        if self._active_project is not None:
+        if self._working_project is not None:
             remove_action = menu.addAction("Remove from Current Project")
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         if chosen == details:
@@ -631,7 +760,7 @@ class MainWindow(QMainWindow):
         elif chosen == new_project_action:
             self._new_project()
         elif remove_action is not None and chosen == remove_action and sample.id is not None:
-            self.db.remove_from_project(self._active_project, [sample.id])
+            self.db.remove_from_project(self._working_project, [sample.id])
             self._refresh_projects()
             self._refresh()
         elif chosen in project_actions and sample.id is not None:
@@ -783,6 +912,10 @@ class MainWindow(QMainWindow):
     def _on_folder_selected(self, item, _column) -> None:
         data = item.data(0, Qt.ItemDataRole.UserRole)
         self._active_folder = data or None
+        if self._project_filter is not None:
+            # Clicking a folder views that folder only; the checked project stays the drop target.
+            self._project_filter = None
+            self._refresh_projects()
         self._refresh()
 
     def _on_tag_selected(self, item, _column) -> None:
@@ -796,8 +929,11 @@ class MainWindow(QMainWindow):
     def _refresh_projects(self) -> None:
         projects = self.db.projects()
         by_id = {pid: (name, parent) for pid, name, parent in projects}
-        if self._active_project not in by_id:
-            self._active_project = None
+        if self._working_project not in by_id:
+            self._working_project = None
+        if self._project_filter not in by_id:
+            self._project_filter = None
+        focus = self._project_filter if self._project_filter is not None else self._working_project
 
         # Preserve expanded branches across rebuilds.
         expanded: set[int] = set()
@@ -824,18 +960,21 @@ class MainWindow(QMainWindow):
 
         self.project_tree.blockSignals(True)
         self.project_tree.clear()
-        all_ids = {sid for ids in items.values() for sid in ids}
-        all_item = QTreeWidgetItem([f"All projects  ({len(all_ids)})"])
-        all_item.setData(0, Qt.ItemDataRole.UserRole, None)
-        all_item.setToolTip(0, "Show samples from all projects")
-        self.project_tree.addTopLevelItem(all_item)
-        selected_item = all_item
+        selected_item: Optional[QTreeWidgetItem] = None
 
         def add_branch(pid: int, parent_item: Optional[QTreeWidgetItem]) -> QTreeWidgetItem:
             nonlocal selected_item
             item = QTreeWidgetItem([f"{by_id[pid][0]}  ({subtree_count(pid)})"])
             item.setData(0, Qt.ItemDataRole.UserRole, pid)
-            item.setToolTip(0, "Drag samples here or use the Project menu")
+            item.setToolTip(
+                0,
+                "Checked project receives dragged samples · click again to filter the table",
+            )
+            # A check indicator without ItemIsUserCheckable: row clicks drive the state.
+            item.setData(
+                1, Qt.ItemDataRole.CheckStateRole,
+                Qt.CheckState.Checked if pid == self._working_project else Qt.CheckState.Unchecked,
+            )
             if parent_item is None:
                 self.project_tree.addTopLevelItem(item)
             else:
@@ -844,24 +983,83 @@ class MainWindow(QMainWindow):
                 add_branch(child, item)
             first_time = not expanded
             item.setExpanded(first_time or pid in expanded)
-            if pid == self._active_project:
+            if pid == focus:
                 selected_item = item
             return item
 
         for pid in children.get(None, []):
             add_branch(pid, None)
-        if selected_item is not all_item:
+        if selected_item is not None:
             parent = selected_item.parent()
             while parent is not None:
                 parent.setExpanded(True)
                 parent = parent.parent()
-        self.project_tree.setCurrentItem(selected_item)
+            self.project_tree.setCurrentItem(selected_item)
+        self.project_tree.blockSignals(False)
+
+    def _sync_project_checks(self) -> None:
+        """Show exactly one checked project: the current drop target."""
+        self.project_tree.blockSignals(True)
+        stack = [
+            self.project_tree.topLevelItem(i)
+            for i in range(self.project_tree.topLevelItemCount())
+        ]
+        while stack:
+            node = stack.pop()
+            pid = node.data(0, Qt.ItemDataRole.UserRole)
+            if pid is not None:
+                node.setCheckState(
+                    1,
+                    Qt.CheckState.Checked
+                    if int(pid) == self._working_project
+                    else Qt.CheckState.Unchecked,
+                )
+            stack.extend(node.child(j) for j in range(node.childCount()))
         self.project_tree.blockSignals(False)
 
     def _on_project_selected(self, item, _column) -> None:
         pid = item.data(0, Qt.ItemDataRole.UserRole)
-        self._active_project = int(pid) if pid is not None else None
+        if pid is None:
+            # "All projects" only clears the view filter; the working project stays checked.
+            self._project_filter = None
+            self._refresh()
+            return
+        pid = int(pid)
+        if pid != self._working_project:
+            # First click selects the working project without filtering.
+            self._working_project = pid
+            self._project_filter = None
+        elif self._project_filter == pid:
+            # Clicking back into the filtered project clears every filter.
+            self._clear_filters()
+        else:
+            # Clicking back into the working project filters by it.
+            self._active_folder = None
+            self._active_tag = None
+            self._set_search("")
+            self._sync_folder_selection()
+            self._sync_tag_selection()
+            self._project_filter = pid
+        self._sync_project_checks()
         self._refresh()
+
+    def _set_search(self, text: str) -> None:
+        self.search_edit.blockSignals(True)
+        self.search_edit.setText(text)
+        self.search_edit.blockSignals(False)
+
+    def _clear_filters(self) -> None:
+        self._project_filter = None
+        self._active_folder = None
+        self._active_tag = None
+        self._set_search("")
+        self._sync_folder_selection()
+        self._sync_tag_selection()
+
+    def _sync_folder_selection(self) -> None:
+        """Highlight 'All folders' when no folder filter is active."""
+        if self.folder_tree.topLevelItemCount():
+            self.folder_tree.setCurrentItem(self.folder_tree.topLevelItem(0))
 
     def _project_choices(self) -> dict[str, int]:
         """Return display label -> project id, e.g. 'Drums / Breakbeat'."""
@@ -892,30 +1090,31 @@ class MainWindow(QMainWindow):
         if not ok or not name.strip():
             return
         project_id = self.db.create_project(name, parent_id)
-        self._active_project = project_id
+        if project_id is not None:
+            self._working_project = project_id
         self._refresh_projects()
         self._refresh()
 
     def _new_subproject(self) -> None:
-        if self._active_project is None:
+        if self._working_project is None:
             QMessageBox.information(self, "New Sub-project", "Select a project first.")
             return
-        self._new_project(self._active_project)
+        self._new_project(self._working_project)
 
     def _rename_project(self) -> None:
-        if self._active_project is None:
+        if self._working_project is None:
             return
         current = next(
-            (name for pid, name, _ in self.db.projects() if pid == self._active_project), ""
+            (name for pid, name, _ in self.db.projects() if pid == self._working_project), ""
         )
         name, ok = QInputDialog.getText(self, "Rename Project", "Project name:", text=current)
-        if ok and name.strip() and self.db.rename_project(self._active_project, name):
+        if ok and name.strip() and self.db.rename_project(self._working_project, name):
             self._refresh_projects()
 
     def _delete_project(self) -> None:
-        if self._active_project is None:
+        if self._working_project is None:
             return
-        project_id = self._active_project
+        project_id = self._working_project
         reply = QMessageBox.question(
             self, "Delete Project",
             "Delete this project and its sub-projects?\nSamples stay in the library.",
@@ -923,7 +1122,10 @@ class MainWindow(QMainWindow):
         )
         if reply == QMessageBox.StandardButton.Yes:
             self.db.delete_project(project_id)
-            self._active_project = None
+            if self._working_project == project_id:
+                self._working_project = None
+            if self._project_filter == project_id:
+                self._project_filter = None
             self._refresh_projects()
             self._refresh()
 
@@ -931,12 +1133,12 @@ class MainWindow(QMainWindow):
         ids = self._selected_sample_ids()
         if not ids:
             return
-        target = self._active_project
+        target = self._working_project
         choices = self._project_choices()
         if target is None:
             if not choices:
                 self._new_project()
-                target = self._active_project
+                target = self._working_project
             else:
                 name, ok = QInputDialog.getItem(
                     self, "Add to Project", "Project:", list(choices), 0, False
@@ -947,25 +1149,31 @@ class MainWindow(QMainWindow):
         if target is None:
             return
         added = self.db.add_to_project(target, ids)
+        self._working_project = target
         self._refresh_projects()
         self.status_label.setText(f"Added {added} sample(s) to project")
 
     def _remove_selected_from_project(self) -> None:
-        if self._active_project is None:
+        if self._working_project is None:
             return
         ids = self._selected_sample_ids()
-        removed = self.db.remove_from_project(self._active_project, ids)
+        removed = self.db.remove_from_project(self._working_project, ids)
         self._refresh_projects()
         self._refresh()
         self.status_label.setText(f"Removed {removed} sample(s) from project")
 
-    def _on_samples_dropped(self, project_id: int, paths: list[str]) -> None:
+    def _on_samples_dropped(self, project_id: Optional[int], paths: list[str]) -> None:
+        target = self._working_project if self._working_project is not None else project_id
+        if target is None:
+            self.status_label.setText("Check a project first to drop samples into it")
+            return
         ids = []
         for path in paths:
             sample = self.db.get_by_path(os.path.abspath(path))
             if sample is not None and sample.id is not None:
                 ids.append(sample.id)
-        added = self.db.add_to_project(project_id, ids)
+        added = self.db.add_to_project(target, ids)
+        self._working_project = target
         self._refresh_projects()
         self.status_label.setText(f"Added {added} sample(s) to project")
 
@@ -973,6 +1181,9 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QMenu
         item = self.project_tree.itemAt(pos)
         pid = item.data(0, Qt.ItemDataRole.UserRole) if item else None
+        if pid is not None:
+            self._working_project = int(pid)
+            self._sync_project_checks()
         menu = QMenu(self)
         new_action = menu.addAction("New Project…")
         sub_action = menu.addAction("New Sub-project…") if pid is not None else None
@@ -984,8 +1195,6 @@ class MainWindow(QMainWindow):
         chosen = menu.exec(self.project_tree.viewport().mapToGlobal(pos))
         if chosen is None:
             return
-        if pid is not None:
-            self._active_project = int(pid)
         if chosen == new_action:
             self._new_project()
         elif sub_action is not None and chosen == sub_action:
@@ -1039,7 +1248,7 @@ class MainWindow(QMainWindow):
             "search": self.search_edit.text(),
             "folder": self._active_folder,
             "tags": [self._active_tag] if self._active_tag else [],
-            "project": self._active_project,
+            "project": self._project_filter,
             "status": None,
             "sort_by": "filename",
             "sort_desc": False,
