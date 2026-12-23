@@ -1,0 +1,101 @@
+<p align="center">
+  <img src="assets/icons/icon-256.png" alt="Liber Sonorum" width="160" height="160">
+</p>
+
+<h1 align="center">Liber Sonorum</h1>
+
+<p align="center"><em>ex nihilo</em> — "Book of Sounds, out of nothing."</p>
+
+A cross-platform (macOS / Linux) desktop manager for audio sample libraries. It indexes folders of samples, detects **BPM**, **musical key** (plus Camelot code), **bars** and **time**, and displays a zoomable **waveform with a beat/bar grid** for auditioning and editing.
+
+Licensed under **CC BY-NC-SA 4.0** — free for non-commercial use, with attribution and share-alike.
+
+## Features
+
+- **Automatic analysis** in a background thread: BPM, beat/bar grid, key + Camelot code, bar count, duration, waveform peaks, and confidence scores
+- **Waveform + beat/bar grid**: thin beat lines, numbered bar lines, time ruler, playhead, zoom/pan, loop region selection
+- **Playback audition**: play/pause, seek, bar-based loop buttons, volume, keyboard transport
+- **Library management**: hierarchical folder tree mirroring the on-disk subfolder structure (with subtree counts), folder indexing + filesystem watching, search, BPM range / key / tag filters, sortable table, inline tags and notes, manual BPM/key/beats-per-bar/bar-offset overrides with instant grid recomputation
+- **DAW drag-out**: drag one or more rows out of the table into music software (Ableton, Logic, Reaper, Bitwig, etc.) as file URLs; original files are never moved
+- **Automatic filename tags**: expands common abbreviations on import — e.g. `BD` → Bass Drum, `HH` → High Hat, `OH` → Open High Hat, `CH` → Closed High Hat, `SD` → Snare, `CP` → Clap, plus 80+ drum/category aliases; user edits are never overwritten
+- **Export**: CSV metadata export and "Copy selected as `BPM_Key_Filename.ext`" for DAW workflows
+- **Drag and drop** audio files or folders onto the window to add them
+- **Offline & local**: SQLite catalog in the platform data directory; source audio is never modified
+
+## Setup
+
+Requires Python 3.9+. On Linux you also need PortAudio:
+
+```bash
+# macOS (Apple Python users: see troubleshooting below)
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+
+# Debian / Ubuntu
+sudo apt-get install libportaudio2
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+
+# Run
+.venv/bin/liber-sonorum
+# or add folders immediately
+.venv/bin/liber-sonorum ~/Samples ~/Loops
+```
+
+No system `ffmpeg` is needed: `imageio-ffmpeg` provides a bundled binary for MP3/M4A/AAC/etc.; WAV, AIFF, FLAC and OGG are decoded by `libsndfile`.
+
+## Using the library
+
+1. On first launch, choose **Add Folder** (or drop folders onto the window). The catalog scans and analyzes files in the background.
+2. Click a row to see its waveform, bar/beat grid and editable metadata. Double-click to audition.
+3. Change **BPM**, **Key**, **Beats/bar** or **Bar 1 offset** and press **Apply grid** to correct the detection; the grid redraws instantly without re-decoding. **Re-detect** re-runs analysis from the audio (manual overrides stay intact).
+4. Filter by search text, BPM range, key or tag, or click any folder in the left tree to show that folder and its subfolders; right-click a folder to remove it from the library (files on disk are untouched).
+5. Drag one or more rows from the table directly into your DAW (arrangement, clip slot, or browser). The drag supplies `text/uri-list` file URLs plus plain-text paths, so most DAWs import the actual audio file.
+6. New files are auto-tagged from their filenames (see `liber_sonorum/autotag.py` for the full alias table — add your own abbreviations there). Use **🏷 Auto-tag** to add missing tags to older or untagged files; existing custom tags are preserved.
+
+### Waveform controls
+
+| Gesture | Action |
+|---|---|
+| Click / drag | Seek playhead |
+| Mouse wheel | Zoom in / out around cursor |
+| Shift + drag / middle drag | Pan |
+| Right drag / Alt + drag | Select loop region |
+| Double-click | Clear loop |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `←` / `→` | Previous / next beat |
+| `Shift + ←` / `Shift + →` | Previous / next bar |
+| `Ctrl/Cmd + F` | Focus search |
+| `Ctrl/Cmd + O` | Add folder |
+| `F5` | Rescan folders |
+
+## How analysis works
+
+- Audio is decoded to mono 22.05 kHz float32 for analysis; `librosa` HPSS + onset strength + autocorrelation (with parabolic interpolation) estimates tempo and beat positions, then low-frequency transient salience picks the downbeat phase for the bar grid.
+- CQT chroma weighted by RMS is correlated against Krumhansl–Schmuckler major/minor profiles to determine key, mapped to Camelot notation.
+- Confidence scores and a `one_shot` classification flag short or percussive samples where BPM/key are unreliable. Manual overrides always take precedence.
+- Results are cached in SQLite keyed by path, size, mtime, and analysis version; changing a file automatically queues re-analysis.
+
+## Development
+
+```bash
+.venv/bin/python -m pytest -q        # unit + UI smoke tests
+.venv/bin/python scripts/build_icon.py  # rebuild PNG/ICO/ICNS from assets/icon.svg
+```
+
+Data directory: `~/Library/Application Support/Liber Sonorum/library.db` (macOS) or `~/.local/share/liber-sonorum/library.db` (Linux). Override for testing with `--db PATH`.
+
+## Troubleshooting
+
+- **macOS "Could not find the Qt platform plugin 'cocoa'"**: Apple's system Python marks files inside `.venv` with the BSD `hidden` flag, and Qt ignores hidden files when scanning plugins. Clear it with `chflags -R nohidden .venv` and restart.
+- **Linux playback error / PortAudio**: install `libportaudio2` (Debian/Ubuntu) or `portaudio` (Fedora/Arch).
+- **BPM/key looks wrong on a one-shot or percussive loop**: expected — use the detail panel's manual overrides and Apply grid.
+
+## License
+
+`Liber Sonorum` artwork and code are released under **CC BY-NC-SA 4.0** (see `LICENSE`). Third-party dependency attributions are in `THIRD_PARTY_NOTICES.md`.

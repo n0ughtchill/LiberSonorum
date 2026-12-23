@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "liber-sonorum"
+version = "0.1.0"
+description = "Audio sample library manager with BPM, key, bars and beat-grid display"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "CC-BY-NC-SA-4.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Liber Sonorum contributors" }]
+keywords = ["audio", "samples", "bpm", "key detection", "beat grid", "music"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: MacOS X",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+]
+dependencies = [
+    "PySide6>=6.6",
+    "librosa>=0.10",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "soundfile>=0.12",
+    "sounddevice>=0.4",
+    "imageio-ffmpeg>=0.5",
+    "platformdirs>=4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "cairosvg>=2.7", "pillow>=10"]
+
+[project.scripts]
+liber-sonorum = "liber_sonorum.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/liber-sonorum/liber-sonorum"
+
+[tool.setuptools.packages.find]
+include = ["liber_sonorum*"]
+
+[tool.setuptools.package-data]
+liber_sonorum = ["assets/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

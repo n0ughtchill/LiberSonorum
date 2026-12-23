@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024" version="1.1">
+  <title>Liber Sonorum — ex nihilo</title>
+  <desc>Illuminated manuscript icon: a burnished gold-leaf blackletter L on aged vellum, framed by vermilion and lapis acanthus scrollwork.</desc>
+
+  <defs>
+    <!-- Aged vellum ground -->
+    <linearGradient id="vellum" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#F6EAD0"/>
+      <stop offset="35%"  stop-color="#EEDDB9"/>
+      <stop offset="70%"  stop-color="#E5CEA2"/>
+      <stop offset="100%" stop-color="#D7BA8A"/>
+    </linearGradient>
+
+    <radialGradient id="vellumGlow" cx="0.44" cy="0.38" r="0.72">
+      <stop offset="0%"   stop-color="#FFF8E6" stop-opacity="0.72"/>
+      <stop offset="55%"  stop-color="#F3E2BE" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#8A6538" stop-opacity="0.34"/>
+    </radialGradient>
+
+    <linearGradient id="panelTint" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%"   stop-color="#FFF9E8" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#E9D3A6" stop-opacity="0.36"/>
+    </linearGradient>
+
+    <!-- Fine parchment grain: stipples and short fibres, no filters (cairosvg-safe) -->
+    <pattern id="grain" width="96" height="96" patternUnits="userSpaceOnUse">
+      <circle cx="8"  cy="14" r="1.1" fill="#8B6A40" opacity="0.22"/>
+      <circle cx="34" cy="6"  r="0.8" fill="#FFFDF2" opacity="0.55"/>
+      <circle cx="67" cy="21" r="1.3" fill="#9B7749" opacity="0.16"/>
+      <circle cx="88" cy="9"  r="0.7" fill="#7B5A34" opacity="0.20"/>
+      <circle cx="19" cy="44" r="0.9" fill="#FFF8E2" opacity="0.50"/>
+      <circle cx="51" cy="38" r="1.0" fill="#8F6C42" opacity="0.18"/>
+      <circle cx="77" cy="53" r="0.8" fill="#FFFDF2" opacity="0.45"/>
+      <circle cx="11" cy="76" r="1.2" fill="#9A764A" opacity="0.17"/>
+      <circle cx="41" cy="69" r="0.7" fill="#7E5E38" opacity="0.22"/>
+      <circle cx="64" cy="86" r="1.0" fill="#FFF8E2" opacity="0.50"/>
+      <circle cx="91" cy="72" r="0.9" fill="#8B6A40" opacity="0.18"/>
+      <path d="M 4,30 l 11,-2 M 56,12 l 9,3 M 24,58 l 13,1 M 70,68 l 10,-3 M 36,89 l 12,2"
+            fill="none" stroke="#8A6940" stroke-width="0.7" opacity="0.20"/>
+    </pattern>
+
+    <!-- Burnished gold leaf -->
+    <linearGradient id="gold" x1="0.08" y1="0.02" x2="0.92" y2="0.98">
+      <stop offset="0%"   stop-color="#FFF3B8"/>
+      <stop offset="14%"  stop-color="#F2D47B"/>
+      <stop offset="32%"  stop-color="#C99432"/>
+      <stop offset="47%"  stop-color="#F7DF91"/>
+      <stop offset="62%"  stop-color="#B47922"/>
+      <stop offset="78%"  stop-color="#E2B550"/>
+      <stop offset="92%"  stop-color="#A86D1D"/>
+      <stop offset="100%" stop-color="#8C5814"/>
+    </linearGradient>
+
+    <linearGradient id="goldTrim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#F7E29A"/>
+      <stop offset="35%"  stop-color="#C5902F"/>
+      <stop offset="65%"  stop-color="#F1D175"/>
+      <stop offset="100%" stop-color="#9A641C"/>
+    </linearGradient>
+
+    <radialGradient id="goldDot" cx="0.35" cy="0.30" r="0.75">
+      <stop offset="0%"   stop-color="#FFF5C0"/>
+      <stop offset="55%"  stop-color="#D9A843"/>
+      <stop offset="100%" stop-color="#96611B"/>
+    </radialGradient>
+
+    <linearGradient id="lapis" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#33589C"/>
+      <stop offset="50%"  stop-color="#1F3B73"/>
+      <stop offset="100%" stop-color="#132852"/>
+    </linearGradient>
+
+    <linearGradient id="vermilion" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#C5493A"/>
+      <stop offset="50%"  stop-color="#A83226"/>
+      <stop offset="100%" stop-color="#7E2219"/>
+    </linearGradient>
+
+    <!-- Acanthus leaf motifs (point upward from origin) -->
+    <g id="leafBlue">
+      <path d="M 0,0 C -13,-8 -23,-22 -20,-40 C -18,-53 -7,-61 0,-70
+               C 7,-61 18,-53 20,-40 C 23,-22 13,-8 0,0 Z"
+            fill="url(#lapis)" stroke="#24170E" stroke-width="2"/>
+      <path d="M 0,-5 C -6,-19 -10,-35 0,-62 C 10,-35 6,-19 0,-5 Z"
+            fill="url(#vermilion)" stroke="#24170E" stroke-width="1.2"/>
+      <path d="M 0,-8 L 0,-58 M 0,-24 C -7,-30 -12,-34 -16,-40 M 0,-34 C 7,-40 12,-44 15,-50"
+            fill="none" stroke="#E9C46A" stroke-width="1.5"/>
+    </g>
+
+    <g id="leafRed">
+      <path d="M 0,0 C -12,-8 -21,-21 -18,-38 C -16,-50 -6,-57 0,-65
+               C 6,-57 16,-50 18,-38 C 21,-21 12,-8 0,0 Z"
+            fill="url(#vermilion)" stroke="#24170E" stroke-width="2"/>
+      <path d="M 0,-5 C -5,-17 -8,-32 0,-57 C 8,-32 5,-17 0,-5 Z"
+            fill="url(#lapis)" stroke="#24170E" stroke-width="1.2"/>
+      <path d="M 0,-8 L 0,-53 M 0,-22 C -6,-27 -11,-31 -14,-37 M 0,-32 C 6,-37 10,-41 13,-46"
+            fill="none" stroke="#E9C46A" stroke-width="1.4"/>
+    </g>
+
+    <!-- One repeating 160px vine scroll unit, centred vertically on y=0 -->
+    <g id="scrollUnit">
+      <path d="M 0,0 C 24,-26 56,-26 80,0 C 104,26 136,26 160,0"
+            fill="none" stroke="url(#vermilion)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M 0,0 C 24,26 56,26 80,0 C 104,-26 136,-26 160,0"
+            fill="none" stroke="url(#lapis)" stroke-width="3.6" stroke-linecap="round"/>
+      <use xlink:href="#leafBlue" transform="translate(40,-20) rotate(-24) scale(0.42)"/>
+      <use xlink:href="#leafRed"  transform="translate(120,20) rotate(156) scale(0.42)"/>
+      <use xlink:href="#leafRed"  transform="translate(40,20) rotate(204) scale(0.30)"/>
+      <use xlink:href="#leafBlue" transform="translate(120,-20) rotate(24) scale(0.30)"/>
+      <circle cx="0"   cy="0" r="5"   fill="url(#goldDot)" stroke="#24170E" stroke-width="1.5"/>
+      <circle cx="80"  cy="0" r="5.5" fill="url(#goldDot)" stroke="#24170E" stroke-width="1.5"/>
+      <circle cx="160" cy="0" r="5"   fill="url(#goldDot)" stroke="#24170E" stroke-width="1.5"/>
+      <circle cx="24"  cy="-19" r="2.3" fill="url(#goldDot)" stroke="#24170E" stroke-width="0.8"/>
+      <circle cx="56"  cy="-19" r="2.3" fill="url(#goldDot)" stroke="#24170E" stroke-width="0.8"/>
+      <circle cx="104" cy="19"  r="2.3" fill="url(#goldDot)" stroke="#24170E" stroke-width="0.8"/>
+      <circle cx="136" cy="19"  r="2.3" fill="url(#goldDot)" stroke="#24170E" stroke-width="0.8"/>
+    </g>
+
+    <!-- Full top band of four scroll units -->
+    <g id="vineRun" transform="translate(0,107)">
+      <use xlink:href="#scrollUnit" x="180"/>
+      <use xlink:href="#scrollUnit" x="340"/>
+      <use xlink:href="#scrollUnit" x="500"/>
+      <use xlink:href="#scrollUnit" x="660"/>
+    </g>
+
+    <!-- Corner rosette and flourishes, drawn for the top-left corner -->
+    <g id="cornerFlourish">
+      <path d="M 62,178 C 62,126 86,80 132,62 C 152,55 172,56 190,62
+               C 170,72 156,86 148,106 C 138,132 118,158 90,168 Z"
+            fill="url(#lapis)" opacity="0.18"/>
+      <!-- spiral tendrils -->
+      <path d="M 68,164 C 68,118 92,88 136,72 C 156,65 176,66 188,76
+               C 200,86 196,104 182,108 C 170,111 160,102 164,92"
+            fill="none" stroke="url(#vermilion)" stroke-width="5" stroke-linecap="round"/>
+      <path d="M 164,68 C 126,68 92,92 76,132 C 68,152 68,172 78,184
+               C 88,196 106,192 110,178 C 113,166 104,156 94,160"
+            fill="none" stroke="url(#lapis)" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- corner acanthus fan pointing toward the centre -->
+      <use xlink:href="#leafBlue" transform="translate(106,106) rotate(135) scale(0.72)"/>
+      <use xlink:href="#leafRed"  transform="translate(106,106) rotate(105) scale(0.50)"/>
+      <use xlink:href="#leafRed"  transform="translate(106,106) rotate(165) scale(0.50)"/>
+      <!-- gold rosette boss -->
+      <circle cx="106" cy="106" r="13" fill="url(#goldDot)" stroke="#24170E" stroke-width="2.2"/>
+      <circle cx="106" cy="106" r="5" fill="#A83226" stroke="#24170E" stroke-width="1.4"/>
+      <circle cx="106" cy="106" r="1.8" fill="#FFF3B8"/>
+      <circle cx="72"  cy="74"  r="4.5" fill="url(#goldDot)" stroke="#24170E" stroke-width="1.3"/>
+      <circle cx="150" cy="76"  r="3.2" fill="url(#goldDot)" stroke="#24170E" stroke-width="1"/>
+      <circle cx="76"  cy="150" r="3.2" fill="url(#goldDot)" stroke="#24170E" stroke-width="1"/>
+      <circle cx="176" cy="107" r="3.5" fill="url(#goldDot)" stroke="#24170E" stroke-width="1"/>
+      <circle cx="107" cy="176" r="3.5" fill="url(#goldDot)" stroke="#24170E" stroke-width="1"/>
+    </g>
+
+    <!-- Blackletter capital L: pure vector outlines, no font dependency -->
+    <g id="letterL">
+      <!-- upper arched hairline flourish -->
+      <path d="M 292,304 C 266,244 306,196 372,202 C 424,206 456,236 466,278
+               L 448,284 C 438,248 412,224 370,220 C 320,216 288,252 308,296 Z"/>
+      <!-- top lozenge serif -->
+      <path d="M 370,246 L 430,296 L 370,346 L 310,296 Z"/>
+      <!-- main weighted vertical stem -->
+      <path d="M 336,308 C 356,300 386,300 404,308 L 398,688
+               C 380,698 356,698 340,688 Z"/>
+      <!-- fine parallel hairline to the left of the stem -->
+      <path d="M 300,336 L 316,326 L 314,674 L 298,684 Z"/>
+      <!-- lower sweeping bowl -->
+      <path d="M 340,672 C 386,704 466,714 556,694 C 634,677 682,640 716,596
+               L 748,616 C 704,716 618,782 506,790 C 404,796 336,756 316,698 Z"/>
+      <!-- pointed right-hand finial -->
+      <path d="M 708,592 L 778,542 L 752,628 L 726,634 Z"/>
+      <!-- terminal curled hairline -->
+      <path d="M 770,548 C 798,522 800,490 780,478 C 764,468 744,478 746,496
+               C 748,510 764,514 774,504 L 780,512 C 766,528 740,524 736,500
+               C 732,470 762,454 788,470 C 816,488 812,532 780,560 Z"/>
+      <!-- angular foot spur -->
+      <path d="M 342,692 L 298,748 L 326,762 L 374,710 Z"/>
+      <!-- inner diamond accent of the bowl -->
+      <path d="M 470,730 L 494,706 L 518,730 L 494,754 Z"/>
+    </g>
+  </defs>
+
+  <!-- 1. Parchment ground -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#vellum)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#vellumGlow)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#grain)" opacity="0.65"/>
+  <!-- subtle age stains -->
+  <ellipse cx="150" cy="240" rx="110" ry="70" fill="#A87E49" opacity="0.055"/>
+  <ellipse cx="870" cy="810" rx="130" ry="85" fill="#9B703E" opacity="0.06"/>
+  <ellipse cx="760" cy="180" rx="80" ry="55" fill="#C29A5E" opacity="0.045"/>
+
+  <!-- 2. Layered manuscript frames -->
+  <rect x="20"  y="20"  width="984" height="984" fill="none" stroke="#24170E" stroke-width="6"/>
+  <rect x="32"  y="32"  width="960" height="960" fill="none" stroke="url(#goldTrim)" stroke-width="11"/>
+  <rect x="43"  y="43"  width="938" height="938" fill="none" stroke="#24170E" stroke-width="2.5"/>
+  <rect x="50"  y="50"  width="924" height="924" fill="none" stroke="url(#lapis)" stroke-width="15"/>
+  <rect x="62"  y="62"  width="900" height="900" fill="none" stroke="url(#goldTrim)" stroke-width="4"/>
+  <rect x="70"  y="70"  width="884" height="884" fill="none" stroke="url(#vermilion)" stroke-width="3"/>
+  <rect x="150" y="150" width="724" height="724" fill="none" stroke="#24170E" stroke-width="3"/>
+
+  <!-- 3. Acanthus vine border, mirrored on all four sides -->
+  <use xlink:href="#vineRun"/>
+  <use xlink:href="#vineRun" transform="translate(0,1024) scale(1,-1)"/>
+  <use xlink:href="#vineRun" transform="rotate(90,512,512)"/>
+  <use xlink:href="#vineRun" transform="rotate(270,512,512)"/>
+
+  <!-- 4. Corner flourishes -->
+  <use xlink:href="#cornerFlourish"/>
+  <use xlink:href="#cornerFlourish" transform="translate(1024,0) scale(-1,1)"/>
+  <use xlink:href="#cornerFlourish" transform="translate(0,1024) scale(1,-1)"/>
+  <use xlink:href="#cornerFlourish" transform="translate(1024,1024) scale(-1,-1)"/>
+
+  <!-- 5. Drop-cap framing panel -->
+  <rect x="176" y="176" width="672" height="672" fill="url(#panelTint)"
+        stroke="url(#lapis)" stroke-width="7"/>
+  <rect x="190" y="190" width="644" height="644" fill="none"
+        stroke="url(#goldTrim)" stroke-width="3.5"/>
+  <rect x="199" y="199" width="626" height="626" fill="none"
+        stroke="#A83226" stroke-width="1.4" opacity="0.85"/>
+
+  <!-- inner corner trefoils and gold studs -->
+  <g fill="url(#goldDot)" stroke="#24170E" stroke-width="1.6">
+    <path d="M 176,166 L 186,176 L 176,186 L 166,176 Z"/>
+    <path d="M 848,166 L 858,176 L 848,186 L 838,176 Z"/>
+    <path d="M 176,838 L 186,848 L 176,858 L 166,848 Z"/>
+    <path d="M 848,838 L 858,848 L 848,858 L 838,848 Z"/>
+  </g>
+  <g fill="none" stroke="#A83226" stroke-width="2.4" stroke-linecap="round">
+    <path d="M 212,248 C 212,220 220,212 248,212 M 212,248 C 228,244 238,234 240,218"/>
+    <path d="M 812,248 C 812,220 804,212 776,212 M 812,248 C 796,244 786,234 784,218"/>
+    <path d="M 212,776 C 212,804 220,812 248,812 M 212,776 C 228,780 238,790 240,806"/>
+    <path d="M 812,776 C 812,804 804,812 776,812 M 812,776 C 796,780 786,790 784,806"/>
+  </g>
+  <g fill="url(#goldDot)" stroke="#24170E" stroke-width="1">
+    <circle cx="512" cy="190" r="4.5"/>
+    <circle cx="512" cy="834" r="4.5"/>
+    <circle cx="190" cy="512" r="4.5"/>
+    <circle cx="834" cy="512" r="4.5"/>
+  </g>
+
+  <!-- 6. The blackletter L: shadow, gold leaf, ink outline, highlights -->
+  <use xlink:href="#letterL" transform="translate(8,10)" fill="#3B2410" opacity="0.34"/>
+  <use xlink:href="#letterL" fill="url(#gold)" stroke="#22150C" stroke-width="4.5"
+       stroke-linejoin="round" stroke-linecap="round"/>
+
+  <!-- burnished highlight glints -->
+  <path d="M 348,318 L 356,316 L 352,664 L 344,662 Z" fill="#FFF6CC" opacity="0.72"/>
+  <path d="M 322,296 L 370,256 L 416,296 L 370,334 Z" fill="none"
+        stroke="#FFF3BC" stroke-width="2.2" opacity="0.55"/>
+  <path d="M 364,700 C 412,724 474,732 554,712 C 626,694 672,660 708,616"
+        fill="none" stroke="#FFF4C2" stroke-width="2.6" opacity="0.55"/>
+
+  <!-- fine ink hatching on the stem and inside the diamond, textura style -->
+  <g fill="none" stroke="#22150C" stroke-width="1.8" opacity="0.75">
+    <path d="M 342,396 L 400,386 M 341,462 L 399,452 M 341,528 L 398,518 M 341,594 L 398,584"/>
+    <path d="M 370,262 L 370,330 M 330,296 L 410,296" opacity="0.35"/>
+  </g>
+
+  <!-- lapis jewel set in the bowl's diamond -->
+  <path d="M 470,730 L 494,706 L 518,730 L 494,754 Z"
+        fill="url(#lapis)" stroke="#22150C" stroke-width="2.4"/>
+  <circle cx="494" cy="730" r="4" fill="url(#goldDot)" stroke="#22150C" stroke-width="1"/>
+</svg>
