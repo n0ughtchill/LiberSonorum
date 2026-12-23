@@ -56,6 +56,23 @@ CREATE INDEX IF NOT EXISTS idx_samples_folder ON samples(folder);
 CREATE INDEX IF NOT EXISTS idx_samples_status ON samples(status);
 CREATE INDEX IF NOT EXISTS idx_samples_bpm ON samples(bpm);
 CREATE INDEX IF NOT EXISTS idx_samples_key ON samples(musical_key);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    parent_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_items (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    sample_id INTEGER NOT NULL REFERENCES samples(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (project_id, sample_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_items_sample ON project_items(sample_id);
+CREATE INDEX IF NOT EXISTS idx_projects_parent ON projects(parent_id);
 """
 
 
@@ -100,6 +117,15 @@ class Database:
         path = os.path.abspath(path)
         with self.connect() as conn:
             conn.execute("DELETE FROM folders WHERE path = ?", (path,))
+            rows = conn.execute(
+                "SELECT id FROM samples WHERE path = ? OR path LIKE ?",
+                (path, path.rstrip(os.sep) + os.sep + "%"),
+            ).fetchall()
+            ids = [r["id"] for r in rows]
+            if ids:
+                conn.executemany(
+                    "DELETE FROM project_items WHERE sample_id = ?", [(i,) for i in ids]
+                )
             conn.execute(
                 "DELETE FROM samples WHERE path = ? OR path LIKE ?",
                 (path, path.rstrip(os.sep) + os.sep + "%"),
@@ -108,6 +134,121 @@ class Database:
     def folders(self) -> list[str]:
         with self.connect() as conn:
             return [row["path"] for row in conn.execute("SELECT path FROM folders ORDER BY path")]
+
+    # ---- projects ------------------------------------------------------
+
+    def create_project(self, name: str, parent_id: Optional[int] = None) -> Optional[int]:
+        """Create a project (or sub-project); returns its id, or None for an empty name."""
+        name = name.strip()
+        if not name:
+            return None
+        with self.connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM projects WHERE name = ? AND parent_id IS ?",
+                (name, parent_id),
+            ).fetchone()
+            if existing:
+                return int(existing["id"])
+            cur = conn.execute(
+                "INSERT INTO projects (name, parent_id, created_at) VALUES (?, ?, ?)",
+                (name, parent_id, time.time()),
+            )
+            return int(cur.lastrowid)
+
+    def projects(self) -> list[tuple[int, str, Optional[int]]]:
+        with self.connect() as conn:
+            return [
+                (int(r["id"]), str(r["name"]), r["parent_id"])
+                for r in conn.execute("SELECT id, name, parent_id FROM projects ORDER BY name COLLATE NOCASE")
+            ]
+
+    def project_items(self) -> dict[int, list[int]]:
+        """Return {project_id: [sample_id, ...]} in insertion order."""
+        result: dict[int, list[int]] = {}
+        with self.connect() as conn:
+            for r in conn.execute(
+                "SELECT project_id, sample_id FROM project_items ORDER BY position, sample_id"
+            ):
+                result.setdefault(int(r["project_id"]), []).append(int(r["sample_id"]))
+        return result
+
+    def rename_project(self, project_id: int, name: str) -> bool:
+        name = name.strip()
+        if not name:
+            return False
+        with self.connect() as conn:
+            row = conn.execute("SELECT parent_id FROM projects WHERE id = ?", (project_id,)).fetchone()
+            if row is None:
+                return False
+            clash = conn.execute(
+                "SELECT id FROM projects WHERE name = ? AND parent_id IS ? AND id != ?",
+                (name, row["parent_id"], project_id),
+            ).fetchone()
+            if clash:
+                return False
+            conn.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
+            return True
+
+    def delete_project(self, project_id: int) -> None:
+        with self.connect() as conn:
+            ids = [project_id]
+            stack = [project_id]
+            while stack:
+                current = stack.pop()
+                for r in conn.execute("SELECT id FROM projects WHERE parent_id = ?", (current,)):
+                    ids.append(int(r["id"]))
+                    stack.append(int(r["id"]))
+            placeholders = ",".join("?" for _ in ids)
+            conn.execute(
+                f"DELETE FROM project_items WHERE project_id IN ({placeholders})", ids
+            )
+            conn.execute(f"DELETE FROM projects WHERE id IN ({placeholders})", ids)
+
+    def add_to_project(self, project_id: int, sample_ids: Iterable[int]) -> int:
+        ids = list(dict.fromkeys(sample_ids))
+        if not ids:
+            return 0
+        changed = 0
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(position), -1) FROM project_items WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+            position = int(row[0]) + 1
+            for sid in ids:
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO project_items (project_id, sample_id, position) "
+                    "SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM samples WHERE id = ?)",
+                    (project_id, sid, position, sid),
+                )
+                if cur.rowcount:
+                    changed += 1
+                    position += 1
+        return changed
+
+    def remove_from_project(self, project_id: int, sample_ids: Iterable[int]) -> int:
+        ids = list(sample_ids)
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        with self.connect() as conn:
+            cur = conn.execute(
+                f"DELETE FROM project_items WHERE project_id = ? AND sample_id IN ({placeholders})",
+                (project_id, *ids),
+            )
+            return cur.rowcount
+
+    def project_descendants(self, project_id: int) -> list[int]:
+        """Return the project id and all nested sub-project ids."""
+        with self.connect() as conn:
+            ids = [project_id]
+            stack = [project_id]
+            while stack:
+                current = stack.pop()
+                for r in conn.execute("SELECT id FROM projects WHERE parent_id = ?", (current,)):
+                    ids.append(int(r["id"]))
+                    stack.append(int(r["id"]))
+            return ids
 
     # ---- samples -------------------------------------------------------
 
@@ -179,6 +320,9 @@ class Database:
             rows = conn.execute("SELECT id, path FROM samples").fetchall()
             missing = [r["id"] for r in rows if r["path"] not in existing_paths]
             if missing:
+                conn.executemany(
+                    "DELETE FROM project_items WHERE sample_id = ?", [(i,) for i in missing]
+                )
                 conn.executemany("DELETE FROM samples WHERE id = ?", [(i,) for i in missing])
             return len(missing)
 
@@ -252,6 +396,7 @@ class Database:
         camelot: Optional[str] = None,
         tags: Iterable[str] = (),
         status: Optional[str] = None,
+        project: Optional[int] = None,
         sort_by: str = "filename",
         sort_desc: bool = False,
     ) -> list[Sample]:
@@ -280,6 +425,19 @@ class Database:
             if status and s.status != status:
                 continue
             result.append(s)
+
+        if project is not None:
+            ids = self.project_descendants(project)
+            placeholders = ",".join("?" for _ in ids)
+            with self.connect() as conn:
+                allowed = {
+                    int(r["sample_id"])
+                    for r in conn.execute(
+                        f"SELECT sample_id FROM project_items WHERE project_id IN ({placeholders})",
+                        ids,
+                    )
+                }
+            result = [s for s in result if s.id in allowed]
 
         columns = {
             "filename": lambda s: s.filename.lower(),
