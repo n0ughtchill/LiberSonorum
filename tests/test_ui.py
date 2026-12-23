@@ -280,6 +280,82 @@ def test_table_columns_and_default_waveform_size(tmp_path, qapp):
     window.close()
 
 
+def test_sidebar_sections_collapse_and_projects(tmp_path, qapp):
+    import numpy as np
+    import soundfile as sf
+    from PySide6.QtCore import Qt
+    from liber_sonorum.audio import PlaybackEngine
+    from liber_sonorum.db import Database
+    from liber_sonorum.scanner import scan_folders
+    from liber_sonorum.ui.main_window import MainWindow
+
+    for name in ("BD_120.wav", "HH_128.wav"):
+        sf.write(tmp_path / name, np.zeros(100, dtype="float32"), 8000)
+    db = Database(tmp_path / "projects_ui.db")
+    db.add_folder(str(tmp_path))
+    scan_folders(db)
+    ids = [s.id for s in db.all_samples()]
+
+    window = MainWindow(db, playback=PlaybackEngine())
+    window.worker.stop()
+    window.show()
+    qapp.processEvents()
+
+    # Folders and Tags sections collapse to their headers
+    for section, content in (
+        (window.folders_section, window.folder_tree),
+        (window.tags_section, window.tag_list),
+        (window.projects_section, window.project_tree),
+    ):
+        assert section.is_expanded()
+        assert content.isVisible()
+        section.set_expanded(False)
+        qapp.processEvents()
+        assert not section.is_expanded()
+        assert not content.isVisible()
+        section.set_expanded(True)
+        qapp.processEvents()
+        assert content.isVisible()
+
+    # Projects appear as a tree, including sub-projects
+    drums = db.create_project("Drums")
+    breaks = db.create_project("Breaks", drums)
+    db.add_to_project(drums, ids[:1])
+    db.add_to_project(breaks, ids[1:])
+    window._refresh_projects()
+    qapp.processEvents()
+    role = Qt.ItemDataRole.UserRole
+    tree = window.project_tree
+    assert tree.topLevelItemCount() == 2  # "All projects" + Drums
+    all_item, drums_item = tree.topLevelItem(0), tree.topLevelItem(1)
+    assert all_item.data(0, role) is None
+    assert drums_item.data(0, role) == drums
+    assert "(2)" in drums_item.text(0)  # subtree count includes Breaks
+    assert drums_item.childCount() == 1
+    assert drums_item.child(0).data(0, role) == breaks
+
+    # Selecting a project filters the table, including nested project samples
+    window._on_project_selected(drums_item, 0)
+    qapp.processEvents()
+    assert window._active_project == drums
+    assert window.model.rowCount() == 2
+    window._on_project_selected(drums_item.child(0), 0)
+    qapp.processEvents()
+    assert window.model.rowCount() == 1
+    assert window.model.samples[0].id == ids[1]
+
+    # Dropping dragged file URLs onto a project adds them
+    window._on_samples_dropped(drums, [window.model.samples[0].path])
+    assert db.project_items()[drums] == [ids[0], ids[1]]
+
+    # Selecting "All projects" clears the filter (items are rebuilt by now, so re-fetch)
+    window._on_project_selected(window.project_tree.topLevelItem(0), 0)
+    qapp.processEvents()
+    assert window._active_project is None
+    assert window.model.rowCount() == 2
+    window.close()
+
+
 def test_drag_out_mime_data(tmp_path, qapp):
     import soundfile as sf
     import numpy as np

@@ -63,3 +63,50 @@ def test_scan_upsert_and_query(tmp_path):
     changed4, removed4 = scan_folders(db)
     assert removed4 == 1
     assert len(db.all_samples()) == 1
+
+
+def test_projects_store_and_query(tmp_path):
+    db = Database(tmp_path / "projects.db")
+    db.add_folder(str(tmp_path))
+    write_wav(tmp_path / "kick.wav")
+    write_wav(tmp_path / "break.wav")
+    scan_folders(db)
+    samples = {s.filename: s for s in db.all_samples()}
+    kick, break_ = samples["kick.wav"], samples["break.wav"]
+
+    assert db.create_project("   ") is None
+    drums = db.create_project("Drums")
+    breaks = db.create_project("Breaks", drums)
+    assert db.create_project("Drums") == drums  # duplicate sibling name reuses the project
+    assert {(pid, name) for pid, name, _ in db.projects()} == {
+        (drums, "Drums"), (breaks, "Breaks"),
+    }
+
+    assert db.add_to_project(drums, [kick.id]) == 1
+    assert db.add_to_project(drums, [kick.id]) == 0  # already present
+    assert db.add_to_project(breaks, [break_.id, 9999]) == 1  # unknown ids are ignored
+    assert db.add_to_project(breaks, []) == 0
+    assert db.project_items() == {drums: [kick.id], breaks: [break_.id]}
+
+    # Parent projects include nested sub-project samples
+    assert {s.filename for s in db.query(project=drums)} == {"kick.wav", "break.wav"}
+    assert [s.filename for s in db.query(project=breaks)] == ["break.wav"]
+    assert db.query(project=drums, search="kick")[0].filename == "kick.wav"
+
+    hats = db.create_project("Hats", drums)
+    assert not db.rename_project(breaks, "Hats")  # clashes with a sibling under Drums
+    assert db.rename_project(drums, "Percussion")
+    assert db.remove_from_project(breaks, [break_.id]) == 1
+    assert breaks not in db.project_items()  # empty projects have no item rows
+
+    db.delete_project(drums)  # cascades to sub-projects and their items
+    assert db.projects() == []
+    assert db.project_items() == {}
+
+    # Deleting a sample removes it from every project
+    kit = db.create_project("Kit")
+    db.add_to_project(kit, [kick.id])
+    os.remove(kick.path)
+    scan_folders(db)
+    assert db.project_items() == {}  # the item row went with the sample
+    assert [pid for pid, _, _ in db.projects()] == [kit]  # the project itself remains

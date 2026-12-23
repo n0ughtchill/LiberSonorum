@@ -24,11 +24,11 @@
 - `liber_sonorum/__main__.py` — CLI entrypoint, QApplication setup, stylesheet
 - `liber_sonorum/autotag.py` — filename token/phrase alias table → canonical tags (`BD`, `HH`, `OH`, etc.) and `merge_tags`
 - `liber_sonorum/models.py` — `Sample` dataclass, Camelot mapping, bars/time formatters, `ANALYSIS_VERSION`
-- `liber_sonorum/db.py` — SQLite WAL catalog (`folders`, `samples`), query/filter/sort, manual override fields
+- `liber_sonorum/db.py` — SQLite WAL catalog (`folders`, `samples`, `projects`, `project_items`), query/filter/sort (including project-subtree filtering), manual override fields
 - `liber_sonorum/scanner.py` — folder walk + `is_audio_file`, change detection by size/mtime
 - `liber_sonorum/analyzer.py` — decoding (soundfile → ffmpeg fallback), HPSS/onset BPM + autocorrelation refinement, downbeat phase, CQT/Krumhansl key, waveform peaks, `grid_times()`
 - `liber_sonorum/audio.py` — PortAudio `PlaybackEngine` with seek/loop/volume and playhead tracking
-- `liber_sonorum/ui/main_window.py` — `MainWindow`, `SampleTableModel`, `AnalysisWorker` (single background QThread), `AboutDialog`
+- `liber_sonorum/ui/main_window.py` — `MainWindow`, `SampleTableModel`, `AnalysisWorker` (single background QThread), `CollapsibleSection`, `ProjectTree` (accepts sample drags), `AboutDialog`
 - `liber_sonorum/ui/waveform.py` — custom painted waveform with analytical beat/bar grid, ruler, loop, playhead, zoom/pan
 - `liber_sonorum/ui/detail.py` — `DetailPanel` and `DetailDialog` (on-demand metadata / grid override editor)
 - `liber_sonorum/theme.py` — palette, stylesheet, icon lookup
@@ -41,5 +41,6 @@
 - Grid lines are computed analytically from effective BPM / beats-per-bar / bar-offset (`analyzer.grid_times`), not stored beat frames, so manual overrides redraw instantly.
 - Manual overrides (`manual_*` columns) survive re-analysis; `status='pending'` or `analysis_version < ANALYSIS_VERSION` marks a sample for analysis.
 - Filename auto-tags are assigned on row insert in `Database.upsert_file` and never overwrite existing tags; `Database.auto_tag_all()` merges them into older records.
-- Qt test / headless runs need `QT_QPA_PLATFORM=offscreen` (set automatically in `tests/test_ui.py`).
+- Clearing a `QTreeWidget` deletes its `QTreeWidgetItem` wrappers: never hold item references across a rebuild of the folders, tags or projects trees (re-fetch after refreshing).
+- Qt test / headless runs need `QT_QPA_PLATFORM=offscreen` (set automatically in `tests/test_ui.py`). On macOS with Apple's Python, Qt plugin discovery also needs the `chflags -R nohidden .venv` fix above.
 - License is CC BY-NC-SA 4.0; keep `LICENSE` and `THIRD_PARTY_NOTICES.md` accurate when adding dependencies.
