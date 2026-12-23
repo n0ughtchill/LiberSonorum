@@ -58,11 +58,20 @@ QToolButton#sectionHeader {{
     border: none;
     color: {ACCENT};
     font-weight: 600;
-    padding: 3px 2px;
+    padding: 0 2px;
+    margin: 0;
     text-align: left;
 }}
 QToolButton#sectionHeader:hover {{ color: {ACCENT_BRIGHT}; background: transparent; }}
 QToolButton#sectionHeader:checked {{ color: {ACCENT}; }}
+QToolButton#sectionAction {{
+    background: transparent;
+    border: none;
+    color: {ACCENT};
+    font-weight: 600;
+    padding: 0 4px;
+}}
+QToolButton#sectionAction:hover {{ color: {ACCENT_BRIGHT}; background: transparent; }}
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit {{
     background: {PANEL_ALT};
     color: {TEXT};

@@ -301,6 +301,43 @@ def test_sidebar_sections_collapse_and_projects(tmp_path, qapp):
     window.show()
     qapp.processEvents()
 
+    # Sections pack tightly and collapsed sections sink to the bottom
+    layout = window._side_layout
+    assert layout.spacing() == 0
+
+    def order():
+        return sorted(window._sections, key=lambda k: layout.indexOf(window._sections[k]))
+
+    assert order() == ["projects", "folders", "tags"]
+    # Projects stays on top unless it is collapsed
+    window.projects_section.set_expanded(False)
+    qapp.processEvents()
+    assert order() == ["folders", "tags", "projects"]
+    window.projects_section.set_expanded(True)
+    qapp.processEvents()
+    assert order() == ["projects", "folders", "tags"]
+
+    # Reordering keeps the user's order for expanded sections
+    window._move_section("tags", "projects", False)
+    qapp.processEvents()
+    assert order() == ["tags", "projects", "folders"]
+    window._move_section("tags", "folders", True)
+    qapp.processEvents()
+    assert order() == ["projects", "folders", "tags"]
+
+    # With every section collapsed they stack flush against the bottom edge
+    for section in window._sections.values():
+        section.set_expanded(False)
+    qapp.processEvents()
+    sidebar = layout.parentWidget()
+    rects = [window._sections[k].geometry() for k in order()]
+    assert rects[-1].y() + rects[-1].height() == sidebar.height()
+    assert all(a.y() + a.height() == b.y() for a, b in zip(rects, rects[1:]))
+    for section in window._sections.values():
+        section.set_expanded(True)
+    qapp.processEvents()
+    assert order() == ["projects", "folders", "tags"]
+
     # Folders and Tags sections collapse to their headers
     for section, content in (
         (window.folders_section, window.folder_tree),
@@ -326,33 +363,90 @@ def test_sidebar_sections_collapse_and_projects(tmp_path, qapp):
     qapp.processEvents()
     role = Qt.ItemDataRole.UserRole
     tree = window.project_tree
-    assert tree.topLevelItemCount() == 2  # "All projects" + Drums
-    all_item, drums_item = tree.topLevelItem(0), tree.topLevelItem(1)
-    assert all_item.data(0, role) is None
+    assert tree.topLevelItemCount() == 1  # projects only, no "All projects" row
+    drums_item = tree.topLevelItem(0)
     assert drums_item.data(0, role) == drums
     assert "(2)" in drums_item.text(0)  # subtree count includes Breaks
     assert drums_item.childCount() == 1
     assert drums_item.child(0).data(0, role) == breaks
 
-    # Selecting a project filters the table, including nested project samples
+    # Clicking a project checks it as the drop target but does not filter the table
+    check = Qt.ItemDataRole.CheckStateRole
+
+    def is_checked(item):
+        # The check indicator sits in its own column so project names align with folders.
+        return Qt.CheckState(item.data(1, check)) == Qt.CheckState.Checked
+
     window._on_project_selected(drums_item, 0)
     qapp.processEvents()
-    assert window._active_project == drums
+    assert window._working_project == drums
+    assert window._project_filter is None
+    assert is_checked(drums_item)
     assert window.model.rowCount() == 2
+
+    # Clicking back into the working project filters by it and returns folders to "All"
+    window._active_folder = str(tmp_path)
+    window.folder_tree.setCurrentItem(window.folder_tree.topLevelItem(1))
+    window._on_project_selected(drums_item, 0)
+    qapp.processEvents()
+    assert window._project_filter == drums
+    assert window._active_folder is None
+    assert window.folder_tree.currentItem().data(0, role) is None  # "All folders"
+    assert window.model.rowCount() == 2  # Drums includes its sub-project's samples
+
+    # Switching projects only moves the checkbox, and the checkbox is exclusive
+    window._on_project_selected(drums_item.child(0), 0)
+    qapp.processEvents()
+    assert window._working_project == breaks
+    assert window._project_filter is None
+    assert not is_checked(drums_item)
+    assert is_checked(drums_item.child(0))
+    assert window.model.rowCount() == 2
+
+    # Clicking into it again filters to that project
     window._on_project_selected(drums_item.child(0), 0)
     qapp.processEvents()
     assert window.model.rowCount() == 1
     assert window.model.samples[0].id == ids[1]
 
-    # Dropping dragged file URLs onto a project adds them
-    window._on_samples_dropped(drums, [window.model.samples[0].path])
-    assert db.project_items()[drums] == [ids[0], ids[1]]
-
-    # Selecting "All projects" clears the filter (items are rebuilt by now, so re-fetch)
-    window._on_project_selected(window.project_tree.topLevelItem(0), 0)
+    # Clicking back into the filtered project clears every filter
+    window._active_folder = str(tmp_path)
+    window._active_tag = "Bass Drum"
+    window.search_edit.setText("BD")
     qapp.processEvents()
-    assert window._active_project is None
+    window._on_project_selected(drums_item.child(0), 0)
+    qapp.processEvents()
+    assert window._project_filter is None
+    assert window._active_folder is None
+    assert window._active_tag is None
+    assert window.search_edit.text() == ""
+    assert window._working_project == breaks
     assert window.model.rowCount() == 2
+
+    # Dropped samples go to the checked project even when dropped on empty space
+    kick_path = next(s.path for s in db.all_samples() if s.id == ids[0])
+    window._on_samples_dropped(None, [kick_path])
+    assert set(db.project_items()[breaks]) == {ids[0], ids[1]}
+
+    # Clicking a folder filters by that folder and clears the project filter only
+    window._on_folder_selected(window.folder_tree.topLevelItem(1), 0)
+    qapp.processEvents()
+    assert window._project_filter is None
+    assert window._working_project == breaks
+    assert window.model.rowCount() == 2
+
+    # Every tree entry is a real project, and the header + button creates new ones
+    assert all(
+        tree.topLevelItem(i).data(0, role) is not None
+        for i in range(tree.topLevelItemCount())
+    )
+    assert window.new_project_btn.text() == "+"
+    calls = []
+    original_new_project = window._new_project
+    window._new_project = lambda *args: calls.append(args)
+    window.new_project_btn.click()
+    window._new_project = original_new_project
+    assert calls == [()]
     window.close()
 
 
